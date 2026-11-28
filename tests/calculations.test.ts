@@ -11,7 +11,8 @@ import {
   calculateSavings,
   advanceRenewalDate,
   calculateCategoryBreakdown,
-  generateSuggestions
+  generateSuggestions,
+  dueDate
 } from '../src/lib/calculations';
 import type { Subscription, PaymentMethod } from '../src/lib/types';
 
@@ -202,5 +203,23 @@ describe('calculations.ts', () => {
     expect(suggestions.some(s => s.type === 'duplicate_plan')).toBe(true);
     expect(suggestions.some(s => s.type === 'card_expired')).toBe(true);
     expect(suggestions.some(s => s.type === 'unassigned_payment')).toBe(true);
+  });
+
+  it('reminds the user to pay manually when autopay is off and the term ends soon', () => {
+    const today = new Date(2026, 10, 5);
+    const base: Subscription = {
+      id: 'm1', name: 'Gym', category: 'Fitness', currency: 'INR', regularPrice: 999, currentPrice: 999,
+      cadence: 'monthly', nextDate: '2026-11-08', status: 'active', paymentId: 'pm1', offerType: 'none', reminderDays: 3
+    };
+    const types = (subs: Subscription[]) => generateSuggestions(subs, [], today).map(x => x.type);
+
+    expect(types([{ ...base, autopay: false }])).toContain('manual_payment');
+    expect(types([{ ...base, autopay: true }])).not.toContain('manual_payment');
+    expect(types([{ ...base, autopay: false, nextDate: '2026-12-30' }])).not.toContain('manual_payment');
+    expect(types([{ ...base, autopay: false, status: 'cancelled' }])).not.toContain('manual_payment');
+    // prepaid for 3 months on a monthly plan: nothing is due until paidUntil
+    expect(types([{ ...base, autopay: false, paidUntil: '2027-02-08' }])).not.toContain('manual_payment');
+    expect(dueDate({ ...base, paidUntil: '2027-02-08' })).toBe('2027-02-08');
+    expect(dueDate({ ...base, paidUntil: '2026-10-01' })).toBe('2026-11-08');
   });
 });

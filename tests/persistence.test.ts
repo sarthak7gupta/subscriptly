@@ -41,4 +41,22 @@ describe('browser persistence', () => {
     expect(subscriptions).toEqual([]);
     expect(paymentMethods).toEqual([]);
   });
+
+  it('clears only demo records and keeps the user\'s own', async () => {
+    vi.resetModules(); // fresh store; empty storage seeds the demo workspace
+    const { subscriptions, paymentMethods, hasDemoData, clearDemoData, addSubscription } = await import('../src/lib/store');
+    const { get } = await import('svelte/store');
+    expect(get(hasDemoData)).toBe(true);
+
+    addSubscription({
+      name: 'Mine', category: 'Other', currency: 'INR', regularPrice: 10, currentPrice: 10, cadence: 'monthly',
+      nextDate: '2030-01-01', status: 'active', paymentId: 'pm_hdfc', offerType: 'none', reminderDays: 3
+    });
+    clearDemoData();
+
+    expect(get(hasDemoData)).toBe(false);
+    expect(get(subscriptions).map(s => s.name)).toEqual(['Mine']);
+    expect(get(subscriptions)[0].paymentId).toBe('');
+    expect(get(paymentMethods)).toEqual([]);
+  });
 });

@@ -5,13 +5,16 @@ import {
   saveStoredData,
   getInitialDemoData,
   exportToCSV,
-  exportBackupJSON
+  exportBackupJSON,
+  DEMO_SUBSCRIPTION_IDS,
+  DEMO_PAYMENT_IDS
 } from './storage';
 import {
   effectivePrice,
   effectiveMonthlyPrice,
   calculateSavings,
   daysUntil,
+  dueDate,
   advanceRenewalDate,
   generateSuggestions,
   calculateCategoryBreakdown
@@ -100,8 +103,8 @@ export const totalSavings = derived(
 export const upcomingRenewals = derived(
   subscriptions,
   $subs => $subs
-    .filter(s => s.status !== 'cancelled' && s.status !== 'paused' && s.nextDate)
-    .sort((a, b) => (a.nextDate || '9999').localeCompare(b.nextDate || '9999'))
+    .filter(s => s.status !== 'cancelled' && s.status !== 'paused' && dueDate(s))
+    .sort((a, b) => (dueDate(a) || '9999').localeCompare(dueDate(b) || '9999'))
 );
 
 export const smartSuggestions = derived(
@@ -213,6 +216,21 @@ export function loadDemoData() {
   paymentMethods.set(demo.paymentMethods);
   defaultPayment.set(demo.paymentMethods[0]?.id || '');
   showToast('Loaded demo workspace with 8 subscriptions', 'success');
+}
+
+export const hasDemoData = derived(
+  [subscriptions, paymentMethods],
+  ([$subs, $pms]) => $subs.some(s => DEMO_SUBSCRIPTION_IDS.has(s.id)) || $pms.some(p => DEMO_PAYMENT_IDS.has(p.id))
+);
+
+// Removes only the sample records, so anything the user added is kept.
+export function clearDemoData() {
+  subscriptions.update(list =>
+    list.filter(s => !DEMO_SUBSCRIPTION_IDS.has(s.id)).map(s => (DEMO_PAYMENT_IDS.has(s.paymentId) ? { ...s, paymentId: '' } : s))
+  );
+  paymentMethods.update(list => list.filter(p => !DEMO_PAYMENT_IDS.has(p.id)));
+  if (DEMO_PAYMENT_IDS.has(get(defaultPayment))) defaultPayment.set(get(paymentMethods)[0]?.id || '');
+  showToast('Demo data cleared. Add your first subscription.', 'success');
 }
 
 export function clearWorkspaceData() {

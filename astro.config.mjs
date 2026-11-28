@@ -11,4 +11,6 @@ export default defineConfig({
     }),
   ],
   output: 'static',
+  // webmcp.ts is loaded on demand; pre-bundle zod so Vite doesn't re-optimize mid-session (504 Outdated Optimize Dep).
+  vite: { optimizeDeps: { include: ['zod/v4'] } },
 });

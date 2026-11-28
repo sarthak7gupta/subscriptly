@@ -58,4 +58,20 @@ describe('storage.ts', () => {
     expect(validateBackupJSON('{"subscriptions": "not-array"}').valid).toBe(false);
     expect(validateBackupJSON('{"subscriptions": []}').valid).toBe(false); // missing paymentMethods
   });
+
+  it('keeps the autopay flag when restoring a backup', () => {
+    const result = validateBackupJSON(JSON.stringify({
+      subscriptions: [{ id: 'a', name: 'A', autopay: false }, { id: 'b', name: 'B', autopay: true }, { id: 'c', name: 'C' }],
+      paymentMethods: []
+    }));
+    expect(result.data?.subscriptions.map(x => x.autopay)).toEqual([false, true, undefined]);
+  });
+
+  it('keeps a valid paidUntil date and drops a malformed one', () => {
+    const result = validateBackupJSON(JSON.stringify({
+      subscriptions: [{ id: 'a', name: 'A', paidUntil: '2027-02-08' }, { id: 'b', name: 'B', paidUntil: 'soon' }],
+      paymentMethods: []
+    }));
+    expect(result.data?.subscriptions.map(x => x.paidUntil)).toEqual(['2027-02-08', undefined]);
+  });
 });

@@ -77,6 +77,7 @@ export function getInitialDemoData(): { subscriptions: Subscription[]; paymentMe
       nextDate: rel(3),
       status: 'active',
       paymentId: 'pm_hdfc',
+      autopay: true,
       offerType: 'coupon',
       offerPrice: 499,
       offerEnd: rel(25),
@@ -98,6 +99,7 @@ export function getInitialDemoData(): { subscriptions: Subscription[]; paymentMe
       nextDate: rel(2),
       status: 'trial',
       paymentId: 'pm_icici',
+      autopay: false,
       offerType: 'free',
       offerPrice: 0,
       offerEnd: rel(2),
@@ -119,6 +121,7 @@ export function getInitialDemoData(): { subscriptions: Subscription[]; paymentMe
       nextDate: rel(8),
       status: 'active',
       paymentId: 'pm_hdfc',
+      autopay: true,
       offerType: 'none',
       reminderDays: 3,
       notes: 'Primary AI coding and writing assistant',
@@ -136,6 +139,7 @@ export function getInitialDemoData(): { subscriptions: Subscription[]; paymentMe
       nextDate: rel(14),
       status: 'active',
       paymentId: 'pm_apple',
+      autopay: true,
       offerType: 'none',
       reminderDays: 3,
       notes: 'iPhone device backup & photo sync',
@@ -153,6 +157,7 @@ export function getInitialDemoData(): { subscriptions: Subscription[]; paymentMe
       nextDate: rel(22),
       status: 'active',
       paymentId: 'pm_upi',
+      autopay: true,
       offerType: 'student',
       offerPrice: 1290,
       offerEnd: rel(140),
@@ -174,6 +179,7 @@ export function getInitialDemoData(): { subscriptions: Subscription[]; paymentMe
       nextDate: rel(18),
       status: 'active',
       paymentId: 'pm_hdfc',
+      autopay: false,
       offerType: 'intro',
       offerPrice: 425,
       offerEnd: rel(60),
@@ -195,6 +201,7 @@ export function getInitialDemoData(): { subscriptions: Subscription[]; paymentMe
       nextDate: rel(45),
       status: 'active',
       paymentId: 'pm_icici',
+      autopay: false,
       offerType: 'none',
       reminderDays: 14,
       notes: 'Free fast delivery and Prime Video bundle',
@@ -212,6 +219,7 @@ export function getInitialDemoData(): { subscriptions: Subscription[]; paymentMe
       nextDate: rel(28),
       status: 'active',
       paymentId: 'pm_upi',
+      autopay: true,
       offerType: 'none',
       reminderDays: 3,
       notes: 'Google Drive, Gmail, and Photos storage',
@@ -222,6 +230,10 @@ export function getInitialDemoData(): { subscriptions: Subscription[]; paymentMe
 
   return { subscriptions, paymentMethods };
 }
+
+const demo = getInitialDemoData();
+export const DEMO_SUBSCRIPTION_IDS = new Set(demo.subscriptions.map(s => s.id));
+export const DEMO_PAYMENT_IDS = new Set(demo.paymentMethods.map(p => p.id));
 
 export function loadStoredData(): {
   subscriptions: Subscription[];
@@ -318,6 +330,8 @@ export function exportToCSV(subscriptions: Subscription[], paymentMethods: Payme
     'Next Renewal Date',
     'Status',
     'Payment Method',
+    'Autopay',
+    'Paid Until',
     'Offer Type',
     'Offer Price',
     'Offer End Date',
@@ -337,6 +351,8 @@ export function exportToCSV(subscriptions: Subscription[], paymentMethods: Payme
     s.nextDate,
     s.status,
     pmMap.get(s.paymentId) || 'Unassigned',
+    s.autopay === undefined ? '' : s.autopay ? 'On' : 'Off',
+    s.paidUntil ?? '',
     s.offerType,
     s.offerPrice ?? '',
     s.offerEnd ?? '',
@@ -404,6 +420,8 @@ export function validateBackupJSON(jsonStr: string): {
       nextDate: s.nextDate || new Date().toISOString().slice(0, 10),
       status: s.status || 'active',
       paymentId: String(s.paymentId || ''),
+      autopay: typeof s.autopay === 'boolean' ? s.autopay : undefined,
+      paidUntil: typeof s.paidUntil === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s.paidUntil) ? s.paidUntil : undefined,
       offerType: s.offerType || 'none',
       offerPrice: s.offerPrice ? Number(s.offerPrice) : undefined,
       offerEnd: s.offerEnd || undefined,

@@ -46,6 +46,8 @@
   let nextDate = new Date().toISOString().slice(0, 10);
   let status: SubscriptionStatus = 'active';
   let paymentId = $defaultPayment || '';
+  let autopay = true;
+  let paidUntil = '';
   let offerType: OfferType = 'none';
   let offerPrice: number = 0;
   let offerEnd: string = '';
@@ -78,6 +80,8 @@
     nextDate = suggested?.nextDate ?? sub?.nextDate ?? new Date().toISOString().slice(0, 10);
     status = suggested?.status ?? sub?.status ?? 'active';
     paymentId = sub ? sub.paymentId || '' : defaultPaymentId || firstPaymentId || '';
+    autopay = suggested?.autopay ?? sub?.autopay ?? true;
+    paidUntil = suggested?.paidUntil ?? sub?.paidUntil ?? '';
     offerType = sub?.offerType ?? 'none';
     offerPrice = sub?.offerPrice ?? 0;
     offerEnd = sub?.offerEnd ?? '';
@@ -121,6 +125,8 @@
       nextDate: nextDate || new Date().toISOString().slice(0, 10),
       status,
       paymentId,
+      autopay,
+      paidUntil: paidUntil || undefined,
       offerType,
       offerPrice: offerType !== 'none' ? Number(offerPrice) : undefined,
       offerEnd: offerType !== 'none' && offerEnd ? offerEnd : undefined,
@@ -311,6 +317,20 @@
             {/each}
           </select>
         </div>
+      </div>
+
+      <div class="flex items-start gap-2.5">
+        <input type="checkbox" id="sub-autopay" bind:checked={autopay} class="mt-0.5 size-4 shrink-0 accent-[var(--accent)]" />
+        <label for="sub-autopay" class="cursor-pointer text-sm font-semibold">
+          Autopay is on
+          <span class="muted block font-normal">Turn off if you must pay by hand when the term ends. You will get a reminder.</span>
+        </label>
+      </div>
+
+      <div>
+        <label for="sub-paid-until" class="mb-1.5 block text-sm font-semibold">Already paid until (optional)</label>
+        <input id="sub-paid-until" type="date" bind:value={paidUntil} class="input min-w-0 w-full sm:w-1/2" />
+        <p class="muted mt-1 text-xs">Prepaid for several cycles? Nothing is due, and no reminder is sent, until this date.</p>
       </div>
 
       <!-- Promotional Offer & Trial Settings -->

@@ -1,8 +1,156 @@
 ---
 import Layout from '../layouts/Layout.astro';
-import App from '../components/App.svelte';
+
+const GITHUB = 'https://github.com/sarthak7gupta/subscriptly';
+
+const specimen = [
+  { name: 'Streamly', note: 'Trial ends in 3 days', card: 'Visa 4821', price: '₹649', cadence: '/mo', flag: true },
+  { name: 'CloudVault', note: 'Intro price ends 14 Jan', card: 'HDFC 1107', price: '₹1,190', cadence: '/mo', flag: true },
+  { name: 'Notesmith', note: 'Renews 2 Feb', card: 'Visa 4821', price: '₹4,800', cadence: '/yr', flag: false },
+  { name: 'FitLoop', note: 'Renews 9 Feb', card: 'UPI AutoPay', price: '₹299', cadence: '/mo', flag: false }
+];
+
+const features = [
+  ['Trials and intro deals', 'See the day a free trial or promotional price turns into the full charge, before it does.'],
+  ['Card by card', 'Link each subscription to a card or wallet. Know what every one of them will be billed this month.'],
+  ['Every cadence, one number', 'Weekly, monthly, quarterly and yearly plans are normalised into a true monthly cost.'],
+  ['30, 60, 90 days ahead', 'A renewal calendar and timeline show what is coming, and what it adds up to.'],
+  ['Where the money goes', 'Spend by category and by card, so the subscriptions worth cutting stand out.'],
+  ['Yours to take with you', 'Back up as JSON, export a CSV, switch currency, work in light or dark.']
+];
+
+const steps = [
+  ['Add what you pay for', 'Name, price, cadence, next renewal. Optional: trial end date, coupon, card.'],
+  ['Read the ledger', 'Monthly burn, upcoming charges and expiring deals are on the first screen.'],
+  ['Act before it bills', 'Advance a renewal, copy a coupon code, or mark a plan cancelled.']
+];
 ---
 
-<Layout>
-  <App client:load />
+<Layout
+  title="Subscriptly: a private ledger for every subscription you pay for"
+  description="Track subscriptions, free trials, intro offers and which card pays for what. No bank login. Everything stays in your browser."
+>
+  <header class="page-shell flex items-center justify-between gap-4 py-5">
+    <a href="/" class="flex items-center gap-2.5 [font-family:var(--font-display)] text-xl" aria-label="Subscriptly home">
+      <span class="grid size-8 place-items-center border border-[var(--ink)] text-lg leading-none" aria-hidden="true">S</span>
+      Subscriptly
+    </a>
+    <nav class="flex items-center gap-2 sm:gap-5 text-sm font-semibold" aria-label="Primary">
+      <a href="#features" class="hidden hover:text-[var(--accent)] sm:inline">Features</a>
+      <a href="#privacy" class="hidden hover:text-[var(--accent)] sm:inline">Privacy</a>
+      <a href={GITHUB} class="hidden hover:text-[var(--accent)] sm:inline">GitHub</a>
+      <a href="/app" class="btn btn-primary">Open the app</a>
+    </nav>
+  </header>
+
+  <main>
+    <!-- Hero -->
+    <section class="page-shell grid gap-12 pb-20 pt-12 lg:grid-cols-[1.05fr_0.95fr] lg:items-center lg:pt-20">
+      <div>
+        <p class="eyebrow accent">Subscription ledger</p>
+        <h1 class="page-title mt-4">Know what you pay, before it bills you.</h1>
+        <p class="muted mt-6 max-w-[34rem] text-lg leading-relaxed">
+          Subscriptly keeps every recurring charge, free trial and introductory price in one calm ledger.
+          No bank login, no account, nothing leaves your browser.
+        </p>
+        <div class="mt-8 flex flex-wrap gap-3">
+          <a href="/app" class="btn btn-primary">Open the app</a>
+          <a href="#features" class="btn btn-secondary">See what it does</a>
+        </div>
+        <p class="eyebrow muted mt-6">Free · Open source · Works offline</p>
+      </div>
+
+      <!-- Static specimen of the ledger -->
+      <figure class="card p-5 sm:p-6" aria-label="Example of the Subscriptly ledger">
+        <div class="flex items-baseline justify-between gap-3 border-b border-[var(--rule)] pb-3">
+          <figcaption class="[font-family:var(--font-display)] text-2xl">This month</figcaption>
+          <span class="eyebrow muted">Sample data</span>
+        </div>
+        <p class="mt-4 [font-family:var(--font-display)] text-5xl tracking-tight">₹ 9,847<span class="muted text-base">/mo</span></p>
+        <p class="eyebrow muted mt-1">Normalised across all plans</p>
+        <ul class="mt-5">
+          {specimen.map((row) => (
+            <li class="grid grid-cols-[1fr_auto] gap-x-4 border-t border-[var(--line)] py-3">
+              <div class="min-w-0">
+                <p class="font-semibold [overflow-wrap:anywhere]">{row.name}</p>
+                <p class:list={['text-xs', row.flag ? 'accent font-semibold' : 'muted']}>{row.note}</p>
+              </div>
+              <div class="text-right">
+                <p class="font-mono text-sm font-medium">{row.price}<span class="muted text-xs">{row.cadence}</span></p>
+                <p class="muted font-mono text-xs">{row.card}</p>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </figure>
+    </section>
+
+    <!-- Features -->
+    <section id="features" class="page-shell scroll-mt-6 border-t border-[var(--rule)] py-16">
+      <p class="eyebrow accent">What it does</p>
+      <h2 class="section-heading mt-3 max-w-2xl">Built around the dates that cost you money.</h2>
+      <dl class="mt-10 grid gap-x-10 gap-y-8 sm:grid-cols-2 lg:grid-cols-3">
+        {features.map(([title, body]) => (
+          <div class="border-t border-[var(--line)] pt-4">
+            <dt class="[font-family:var(--font-display)] text-2xl leading-tight">{title}</dt>
+            <dd class="muted mt-2 leading-relaxed">{body}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+
+    <!-- How it works -->
+    <section class="border-y border-[var(--line)] bg-[var(--wash)] py-16">
+      <div class="page-shell">
+        <p class="eyebrow accent">How it works</p>
+        <h2 class="section-heading mt-3">Three steps, about five minutes.</h2>
+        <ol class="mt-10 grid gap-8 md:grid-cols-3">
+          {steps.map(([title, body], i) => (
+            <li>
+              <span class="font-mono text-sm accent">0{i + 1}</span>
+              <h3 class="mt-2 [font-family:var(--font-display)] text-2xl leading-tight">{title}</h3>
+              <p class="muted mt-2 leading-relaxed">{body}</p>
+            </li>
+          ))}
+        </ol>
+      </div>
+    </section>
+
+    <!-- Privacy -->
+    <section id="privacy" class="page-shell scroll-mt-6 grid gap-10 py-16 lg:grid-cols-2">
+      <div>
+        <p class="eyebrow accent">Privacy</p>
+        <h2 class="section-heading mt-3">Your ledger stays on your device.</h2>
+        <p class="muted mt-4 max-w-prose leading-relaxed">
+          Subscriptly runs entirely in your browser and saves to its local storage. There is no sign-up,
+          no server holding your data, and no tracking of what you subscribe to.
+        </p>
+      </div>
+      <ul class="space-y-4 self-center">
+        <li class="border-l-2 border-[var(--accent)] pl-4"><strong>No bank logins.</strong> <span class="muted">Cards are a nickname and the last four digits. Nothing more is asked for.</span></li>
+        <li class="border-l-2 border-[var(--accent)] pl-4"><strong>Works offline.</strong> <span class="muted">Once loaded, it does not need a connection.</span></li>
+        <li class="border-l-2 border-[var(--accent)] pl-4"><strong>Open source.</strong> <span class="muted">MIT licensed. <a href={GITHUB} class="underline hover:text-[var(--accent)]">Read the code</a>.</span></li>
+        <li class="border-l-2 border-[var(--accent)] pl-4"><strong>Agent access, off by default.</strong> <span class="muted">Let an AI agent in a WebMCP browser read and propose changes, only while you allow it.</span></li>
+      </ul>
+    </section>
+
+    <!-- Closing call to action -->
+    <section class="page-shell pb-20">
+      <div class="card flex flex-col items-start justify-between gap-6 p-8 sm:flex-row sm:items-center sm:p-10">
+        <div>
+          <h2 class="section-heading">Find out what you are really paying.</h2>
+          <p class="muted mt-2">Open the app and add your first subscription.</p>
+        </div>
+        <a href="/app" class="btn btn-primary shrink-0">Open the app</a>
+      </div>
+    </section>
+  </main>
+
+  <footer class="page-shell flex flex-wrap items-center justify-between gap-3 border-t border-[var(--line)] py-6 text-sm">
+    <p class="muted">© Subscriptly. MIT licensed.</p>
+    <nav class="flex gap-5 font-semibold" aria-label="Footer">
+      <a href="/app" class="hover:text-[var(--accent)]">App</a>
+      <a href={GITHUB} class="hover:text-[var(--accent)]">GitHub</a>
+    </nav>
+  </footer>
 </Layout>

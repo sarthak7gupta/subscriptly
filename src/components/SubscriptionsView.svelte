@@ -17,7 +17,8 @@
     effectivePrice,
     effectiveMonthlyPrice,
     CADENCE_LABELS,
-    daysUntil
+    daysUntil,
+    dueDate
   } from '../lib/calculations';
   import { CATEGORIES, type Subscription, type SubscriptionStatus } from '../lib/types';
   import { Search, Table as TableIcon, LayoutGrid, Check, Pause, Play, Edit3, Trash2, Plus, Download } from 'lucide-svelte';
@@ -52,7 +53,7 @@
     if (selectedPaymentId && sub.paymentId !== selectedPaymentId) return false;
     return true;
   }).sort((a, b) => {
-    if (sortBy === 'date') return (a.nextDate || '9999').localeCompare(b.nextDate || '9999');
+    if (sortBy === 'date') return (dueDate(a) || '9999').localeCompare(dueDate(b) || '9999');
     if (sortBy === 'price') return effectiveMonthlyPrice(b) - effectiveMonthlyPrice(a);
     if (sortBy === 'regular') return (b.regularPrice || 0) - (a.regularPrice || 0);
     return a.name.localeCompare(b.name);
@@ -72,6 +73,15 @@
 {#snippet status(sub: Subscription)}
   {@const label = statusLabels[sub.status]}
   <span class="status" data-status={label ? sub.status : 'cancelled'}>{label || statusLabels.cancelled}</span>
+{/snippet}
+
+{#snippet autopayTag(sub: Subscription)}
+  {#if sub.paidUntil && daysUntil(sub.paidUntil) >= 0 && (sub.status === 'active' || sub.status === 'trial')}
+    <span class="detail">Paid until {formatDate(sub.paidUntil)}</span>
+  {/if}
+  {#if sub.autopay !== undefined && (sub.status === 'active' || sub.status === 'trial')}
+    <span class="detail autopay" class:manual={!sub.autopay}>{sub.autopay ? 'Autopay on' : 'Pay manually'}</span>
+  {/if}
 {/snippet}
 
 {#snippet recordActions(sub: Subscription, card = false)}
@@ -259,10 +269,11 @@
               </td>
               <td>{pmMap.get(sub.paymentId) || 'Unassigned'}</td>
               <td>
-                <span class="renewal-date">{formatDate(sub.nextDate)}</span>
-                {#if sub.nextDate}
-                  <span class="detail" class:urgent={daysUntil(sub.nextDate) <= 3}>{dueLabel(sub.nextDate)}</span>
+                <span class="renewal-date">{formatDate(dueDate(sub))}</span>
+                {#if dueDate(sub)}
+                  <span class="detail" class:urgent={daysUntil(dueDate(sub)) <= 3}>{dueLabel(dueDate(sub))}</span>
                 {/if}
+                {@render autopayTag(sub)}
               </td>
               <td>{@render status(sub)}</td>
               <td>{@render recordActions(sub)}</td>
@@ -297,10 +308,11 @@
             <div>
               <dt>Next renewal</dt>
               <dd>
-                {formatDate(sub.nextDate)}
-                {#if sub.nextDate}
-                  <span class="detail" class:urgent={daysUntil(sub.nextDate) <= 3}>{dueLabel(sub.nextDate)}</span>
+                {formatDate(dueDate(sub))}
+                {#if dueDate(sub)}
+                  <span class="detail" class:urgent={daysUntil(dueDate(sub)) <= 3}>{dueLabel(dueDate(sub))}</span>
                 {/if}
+                {@render autopayTag(sub)}
               </dd>
             </div>
             <div>
@@ -416,6 +428,11 @@
   .filter-count,
   .ledger-summary b,
   .ledger-number,
+  .autopay.manual {
+    color: var(--accent);
+    font-weight: 600;
+  }
+
   .renewal-date,
   .service-mark {
     font-family: var(--font-mono);

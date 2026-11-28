@@ -18,7 +18,8 @@
     effectivePrice,
     effectiveMonthlyPrice,
     CADENCE_LABELS,
-    daysUntil
+    daysUntil,
+    dueDate
   } from '../../lib/calculations';
   import { CATEGORIES, type Subscription } from '../../lib/types';
   import { ArrowUpRight, Check, Copy, Edit3, Pause, Play, Plus, Search, Trash2 } from 'lucide-svelte';
@@ -186,8 +187,8 @@
                 </span>
                 <span class="entry-amount">
                   <span class="font-mono text-sm">{formatMoney(effectivePrice(sub), sub.currency)}</span>
-                  <span class="entry-meta" class:accent={sub.nextDate && daysUntil(sub.nextDate) <= 3}>
-                    {sub.nextDate ? dueLabel(sub.nextDate) : 'No renewal date'}
+                  <span class="entry-meta" class:accent={dueDate(sub) && daysUntil(dueDate(sub)) <= 3}>
+                    {dueDate(sub) ? dueLabel(dueDate(sub)) : 'No renewal date'}
                   </span>
                 </span>
               </button>
@@ -220,8 +221,8 @@
             <dd><span class="font-mono">{formatMoney(effectivePrice(sub), sub.currency)}</span> <small>{CADENCE_LABELS[sub.cadence]}</small></dd>
           </div>
           <div><dt>Monthly equivalent</dt><dd class="font-mono">{formatMoney(effectiveMonthlyPrice(sub), sub.currency)}</dd></div>
-          <div><dt>Next renewal</dt><dd>{formatDate(sub.nextDate)}</dd></div>
-          <div><dt>Payment method</dt><dd>{paymentsById.get(sub.paymentId)?.nickname || 'Unassigned'}</dd></div>
+          <div><dt>Next renewal</dt><dd>{formatDate(dueDate(sub))}</dd></div>
+          <div><dt>Payment method</dt><dd>{paymentsById.get(sub.paymentId)?.nickname || 'Unassigned'}{#if sub.autopay === false} <small class="accent font-semibold">Pay manually</small>{/if}</dd></div>
         </dl>
 
         {#if sub.offerType !== 'none'}

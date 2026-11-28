@@ -2,14 +2,18 @@
   import {
     activeTab,
     subscriptions,
+    paymentMethods,
+    loadDemoData,
     deleteSubscription,
     deletePaymentMethod,
     clearWorkspaceData,
+    clearDemoData,
+    hasDemoData,
     showToast
   } from '../lib/store';
   import { onMount } from 'svelte';
   import { get } from 'svelte/store';
-  import { daysUntil, formatMoney, effectivePrice } from '../lib/calculations';
+  import { daysUntil, formatMoney, effectivePrice, dueDate } from '../lib/calculations';
   import type { Subscription, PaymentMethod } from '../lib/types';
   import type { ModelContext, SubscriptionDraft } from '../lib/webmcp';
   import Header from './Header.svelte';
@@ -44,10 +48,10 @@
       }, 800);
     } else {
       const urgentRenewal = allSubs.find(
-        s => s.status === 'active' && s.nextDate && daysUntil(s.nextDate) >= 0 && daysUntil(s.nextDate) <= 3
+        s => s.status === 'active' && dueDate(s) && daysUntil(dueDate(s)) >= 0 && daysUntil(dueDate(s)) <= 3
       );
-      if (urgentRenewal && urgentRenewal.nextDate) {
-        const days = daysUntil(urgentRenewal.nextDate);
+      if (urgentRenewal && dueDate(urgentRenewal)) {
+        const days = daysUntil(dueDate(urgentRenewal));
         const timeStr = days === 0 ? 'today' : `in ${days} day${days === 1 ? '' : 's'}`;
         setTimeout(() => {
           showToast(
@@ -177,6 +181,23 @@
   <Header onOpenAdd={handleOpenAddSub} />
 
   <main id="workspace" tabindex="-1" class="page-shell min-w-0 flex-1 pb-12 pt-9 md:pb-16 md:pt-12">
+    {#if $hasDemoData}
+      <aside class="mb-8 flex flex-wrap items-center justify-between gap-3 border-l-2 border-[var(--accent)] bg-[var(--wash)] px-4 py-3" aria-label="Demo data">
+        <p class="text-sm"><strong>You are looking at demo data.</strong> <span class="muted">Clear it to start with your own subscriptions.</span></p>
+        <div class="flex flex-wrap gap-2">
+          <button type="button" class="btn btn-primary" onclick={clearDemoData}>Clear demo data</button>
+          <button type="button" class="btn btn-secondary" onclick={handleOpenAddSub}>Add my own</button>
+        </div>
+      </aside>
+    {:else if $subscriptions.length === 0 && $paymentMethods.length === 0}
+      <aside class="mb-8 flex flex-wrap items-center justify-between gap-3 border-l-2 border-[var(--accent)] bg-[var(--wash)] px-4 py-3" aria-label="Empty workspace">
+        <p class="text-sm"><strong>Your ledger is empty.</strong> <span class="muted">Load sample data to look around, or add your own.</span></p>
+        <div class="flex flex-wrap gap-2">
+          <button type="button" class="btn btn-primary" onclick={loadDemoData}>Load demo data</button>
+          <button type="button" class="btn btn-secondary" onclick={handleOpenAddSub}>Add my own</button>
+        </div>
+      </aside>
+    {/if}
     {#if $activeTab === 'overview'}
       <OverviewView
         onOpenAdd={handleOpenAddSub}

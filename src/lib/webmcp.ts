@@ -14,6 +14,10 @@ const optionalFields = {
   category: z.enum(CATEGORIES).optional(),
   status: z.enum(['active', 'trial', 'paused', 'cancelled']).optional()
     .describe('Status in Subscriptly only'),
+  paidUntil: z.iso.date().optional()
+    .describe('Date through which the subscription is already paid, in YYYY-MM-DD format; nothing is due before it'),
+  autopay: z.boolean().optional()
+    .describe('True if the provider charges automatically; false if the user must pay manually when the term ends'),
   customDays: z.number().int().min(1).max(36525).optional()
     .describe('Number of days between renewals for custom cadence')
 };
@@ -25,7 +29,7 @@ const editInput = z.strictObject({ id, changes });
 export type SubscriptionDraft = z.infer<typeof changes>;
 
 type ToolResult = { error: string } | { status: 'review_required'; message: string } | {
-  subscriptions: Array<Pick<Subscription, 'id' | 'name' | 'category' | 'currency' | 'status' | 'cadence' | 'customDays' | 'nextDate' | 'regularPrice'> & { effectivePrice: number }>
+  subscriptions: Array<Pick<Subscription, 'id' | 'name' | 'category' | 'currency' | 'status' | 'cadence' | 'customDays' | 'nextDate' | 'regularPrice' | 'autopay' | 'paidUntil'> & { effectivePrice: number }>
 };
 
 interface Tool {
@@ -102,9 +106,9 @@ export async function registerSubscriptionTools(context: ModelContext, reviews: 
           subscriptions: get(subscriptions)
             .filter(sub => !term || `${sub.name} ${sub.category}`.toLowerCase().includes(term))
             .map(sub => {
-              const { id, name, category, currency, status, cadence, customDays, nextDate, regularPrice } = sub;
+              const { id, name, category, currency, status, cadence, customDays, nextDate, regularPrice, autopay, paidUntil } = sub;
               return {
-                id, name, category, currency, status, cadence, customDays, nextDate, regularPrice,
+                id, name, category, currency, status, cadence, customDays, nextDate, regularPrice, autopay, paidUntil,
                 effectivePrice: effectivePrice(sub)
               };
             })

@@ -41,6 +41,8 @@ export interface Subscription {
   nextDate: string; // YYYY-MM-DD
   status: SubscriptionStatus;
   paymentId: string;
+  paidUntil?: string; // YYYY-MM-DD: prepaid through this date, so nothing is due before it
+  autopay?: boolean; // false: the user must pay manually when the term ends
   offerType: OfferType;
   offerPrice?: number;
   offerEnd?: string; // YYYY-MM-DD
@@ -67,7 +69,7 @@ export interface PaymentMethod {
 
 export interface SmartSuggestion {
   id: string;
-  type: 'trial_ending' | 'duplicate_plan' | 'unassigned_payment' | 'card_expired' | 'high_spend';
+  type: 'trial_ending' | 'duplicate_plan' | 'unassigned_payment' | 'card_expired' | 'high_spend' | 'manual_payment';
   title: string;
   description: string;
   severity: 'warning' | 'info' | 'success';

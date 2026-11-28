@@ -218,6 +218,11 @@ export function calculateCategoryBreakdown(
     .sort((a, b) => b.amount - a.amount);
 }
 
+// Date the next payment is actually due: a prepaid term can run past the billing date.
+export function dueDate(s: Pick<Subscription, 'nextDate' | 'paidUntil'>): string {
+  return s.paidUntil && s.paidUntil > s.nextDate ? s.paidUntil : s.nextDate;
+}
+
 export function generateSuggestions(
   subscriptions: Subscription[],
   paymentMethods: PaymentMethod[],
@@ -238,6 +243,25 @@ export function generateSuggestions(
           description: `Price will convert to ${formatMoney(s.regularPrice, s.currency)}/${CADENCE_LABELS[s.cadence].toLowerCase()}. Cancel or review now to avoid unexpected charges.`,
           severity: 'warning',
           actionLabel: 'Review Trial',
+          subscriptionId: s.id
+        });
+      }
+    });
+
+  // Autopay off: the user must pay by hand when the term ends
+  subscriptions
+    .filter(s => s.autopay === false && (s.status === 'active' || s.status === 'trial') && dueDate(s))
+    .forEach(s => {
+      const remaining = daysUntil(dueDate(s), referenceDate);
+      if (remaining <= 7) {
+        const when = remaining < 0 ? `${-remaining}d ago` : remaining === 0 ? 'today' : `in ${remaining}d`;
+        suggestions.push({
+          id: `manual_${s.id}`,
+          type: 'manual_payment',
+          title: `Pay ${s.name} manually (due ${when})`,
+          description: `Autopay is off, so ${formatMoney(s.regularPrice, s.currency)} will not be charged for you. Pay it before the term ends, then mark it paid.`,
+          severity: 'warning',
+          actionLabel: 'Review Plan',
           subscriptionId: s.id
         });
       }

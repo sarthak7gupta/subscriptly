@@ -12,7 +12,8 @@
     effectivePrice,
     CADENCE_LABELS,
     daysUntil,
-    parseISODate
+    parseISODate,
+    dueDate
   } from '../lib/calculations';
   import type { Subscription } from '../lib/types';
   import {
@@ -29,12 +30,12 @@
   $: pmMap = new Map($paymentMethods.map(p => [p.id, p.nickname]));
 
   $: windowSubs = $subscriptions
-    .filter(s => s.status !== 'cancelled' && s.status !== 'paused' && s.nextDate)
+    .filter(s => s.status !== 'cancelled' && s.status !== 'paused' && dueDate(s))
     .filter(s => {
-      const d = daysUntil(s.nextDate);
+      const d = daysUntil(dueDate(s));
       return d >= 0 && d <= windowDays;
     })
-    .sort((a, b) => (a.nextDate || '9999').localeCompare(b.nextDate || '9999'));
+    .sort((a, b) => (dueDate(a) || '9999').localeCompare(dueDate(b) || '9999'));
 
   $: totalDueInWindow = windowSubs.reduce((sum, s) => sum + effectivePrice(s), 0);
 
@@ -105,13 +106,13 @@
     {:else}
       <ol>
         {#each windowSubs as sub (sub.id)}
-          {@const dateObj = parseISODate(sub.nextDate)}
+          {@const dateObj = parseISODate(dueDate(sub))}
           {@const dayNum = dateObj.getDate()}
           {@const monthStr = dateObj.toLocaleDateString('en-US', { month: 'short' })}
-          {@const remaining = daysUntil(sub.nextDate)}
+          {@const remaining = daysUntil(dueDate(sub))}
 
           <li class="grid grid-cols-[3rem_minmax(0,1fr)_auto] sm:grid-cols-[3.75rem_minmax(0,1fr)_auto_auto] gap-x-3 sm:gap-x-5 gap-y-2 items-center py-4 border-b border-[var(--line)]">
-            <time datetime={sub.nextDate} aria-label={formatDate(sub.nextDate)} class="self-stretch flex flex-col items-center justify-center border-r border-[var(--line)] pr-3">
+            <time datetime={dueDate(sub)} aria-label={formatDate(dueDate(sub))} class="self-stretch flex flex-col items-center justify-center border-r border-[var(--line)] pr-3">
               <span class="eyebrow accent">{monthStr}</span>
               <span class="text-2xl leading-none [font-family:var(--font-display)]">{dayNum}</span>
             </time>
@@ -142,7 +143,7 @@
                 {formatMoney(effectivePrice(sub), sub.currency)}
               </div>
               <div class="text-xs {remaining <= 3 ? 'accent font-semibold' : 'muted'}">
-                {dueLabel(sub.nextDate)}
+                {dueLabel(dueDate(sub))}
               </div>
             </div>
 

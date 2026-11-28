@@ -19,23 +19,8 @@
     CADENCE_LABELS,
     daysUntil
   } from '../lib/calculations';
-  import { CATEGORIES, type Subscription, type Category, type SubscriptionStatus } from '../lib/types';
-  import {
-    Search,
-    Filter,
-    ArrowUpDown,
-    Table as TableIcon,
-    LayoutGrid,
-    Check,
-    Pause,
-    Play,
-    Edit3,
-    Trash2,
-    Plus,
-    Download,
-    CreditCard,
-    AlertCircle
-  } from 'lucide-svelte';
+  import { CATEGORIES, type Subscription, type SubscriptionStatus } from '../lib/types';
+  import { Search, Table as TableIcon, LayoutGrid, Check, Pause, Play, Edit3, Trash2, Plus, Download } from 'lucide-svelte';
 
   export let onOpenAdd: () => void;
   export let onEditSub: (sub: Subscription) => void;
@@ -45,436 +30,670 @@
   let sortBy: 'date' | 'price' | 'regular' | 'name' = 'date';
   let selectedPaymentId = '';
 
-  const pmMap = new Map();
-  $: {
-    pmMap.clear();
-    $paymentMethods.forEach(p => pmMap.set(p.id, p.nickname));
-  }
+  const statusLabels: Record<SubscriptionStatus, string> = {
+    active: 'Active',
+    trial: 'Free trial',
+    paused: 'Paused',
+    cancelled: 'Cancelled'
+  };
+  const statuses = Object.keys(statusLabels) as SubscriptionStatus[];
 
-  $: filtered = $subscriptions.filter(s => {
-    const q = $searchQuery.toLowerCase().trim();
-    if (q) {
-      const pmName = pmMap.get(s.paymentId) || '';
-      const text = `${s.name} ${s.category} ${s.notes || ''} ${pmName}`.toLowerCase();
-      if (!text.includes(q)) return false;
+  $: pmMap = new Map($paymentMethods.map(payment => [payment.id, payment.nickname]));
+
+  $: filtered = $subscriptions.filter(sub => {
+    const query = $searchQuery.toLowerCase().trim();
+    if (query) {
+      const paymentName = pmMap.get(sub.paymentId) || '';
+      const text = `${sub.name} ${sub.category} ${sub.notes || ''} ${paymentName}`.toLowerCase();
+      if (!text.includes(query)) return false;
     }
-    if ($filterCategory && s.category !== $filterCategory) return false;
-    if ($filterStatus && s.status !== $filterStatus) return false;
-    if (selectedPaymentId && s.paymentId !== selectedPaymentId) return false;
+    if ($filterCategory && sub.category !== $filterCategory) return false;
+    if ($filterStatus && sub.status !== $filterStatus) return false;
+    if (selectedPaymentId && sub.paymentId !== selectedPaymentId) return false;
     return true;
   }).sort((a, b) => {
-    if (sortBy === 'date') {
-      return (a.nextDate || '9999').localeCompare(b.nextDate || '9999');
-    }
-    if (sortBy === 'price') {
-      return effectiveMonthlyPrice(b) - effectiveMonthlyPrice(a);
-    }
-    if (sortBy === 'regular') {
-      return (b.regularPrice || 0) - (a.regularPrice || 0);
-    }
-    if (sortBy === 'name') {
-      return a.name.localeCompare(b.name);
-    }
-    return 0;
+    if (sortBy === 'date') return (a.nextDate || '9999').localeCompare(b.nextDate || '9999');
+    if (sortBy === 'price') return effectiveMonthlyPrice(b) - effectiveMonthlyPrice(a);
+    if (sortBy === 'regular') return (b.regularPrice || 0) - (a.regularPrice || 0);
+    return a.name.localeCompare(b.name);
   });
 
   $: filteredMonthlyTotal = filtered
-    .filter(s => s.status !== 'cancelled' && s.status !== 'paused')
-    .reduce((sum, s) => sum + effectiveMonthlyPrice(s), 0);
+    .filter(sub => sub.status !== 'cancelled' && sub.status !== 'paused')
+    .reduce((sum, sub) => sum + effectiveMonthlyPrice(sub), 0);
 </script>
 
-<div class="space-y-5">
-  <!-- Page Header -->
-  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-    <div>
-      <h1 class="text-2xl font-extrabold text-slate-900 dark:text-white tracking-tight">
-        Subscriptions
-      </h1>
-      <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">
-        Manage your complete recurring billing inventory. No surprise renewals.
-      </p>
-    </div>
-    <div class="flex items-center gap-2.5">
-      <button
-        type="button"
-        onclick={triggerCSVExport}
-        class="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-xl border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-      >
-        <Download class="w-3.5 h-3.5" />
-        <span>Export CSV</span>
-      </button>
-      <button
-        type="button"
-        onclick={onOpenAdd}
-        class="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm transition-colors"
-      >
-        <Plus class="w-3.5 h-3.5" />
-        <span>Add Subscription</span>
-      </button>
-    </div>
-  </div>
+{#snippet serviceMark(sub: Subscription)}
+  <span class="service-mark" style:--service-color={sub.color || 'var(--accent)'} aria-hidden="true">
+    {sub.initials || sub.name.slice(0, 2).toUpperCase()}
+  </span>
+{/snippet}
 
-  <!-- Filter & Control Toolbar -->
-  <div class="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-subtle space-y-3">
-    <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
-      <!-- Search Input -->
-      <div class="relative flex-1">
-        <Search class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+{#snippet status(sub: Subscription)}
+  {@const label = statusLabels[sub.status]}
+  <span class="status" data-status={label ? sub.status : 'cancelled'}>{label || statusLabels.cancelled}</span>
+{/snippet}
+
+{#snippet recordActions(sub: Subscription, card = false)}
+  <div class="record-actions" class:card-actions={card}>
+    <button
+      type="button"
+      onclick={() => advanceSubscriptionDate(sub.id)}
+      class={card ? 'text-action' : 'icon-button'}
+      title="Mark as paid (advance renewal date)"
+      aria-label={`Mark paid for ${sub.name}`}
+    >
+      <Check size={16} />
+      {#if card}Mark paid{/if}
+    </button>
+    {#if !card}
+      {@const pauseLabel = sub.status === 'paused' ? 'Resume' : 'Pause'}
+      <button
+        type="button"
+        onclick={() => toggleSubscriptionPause(sub.id)}
+        class="icon-button"
+        title={`${pauseLabel} subscription`}
+        aria-label={`${pauseLabel} ${sub.name}`}
+      >
+        {#if sub.status === 'paused'}<Play size={15} />{:else}<Pause size={15} />{/if}
+      </button>
+    {/if}
+    <button
+      type="button"
+      onclick={() => onEditSub(sub)}
+      class={card ? 'text-action' : 'icon-button'}
+      title="Edit subscription"
+      aria-label={`Edit ${sub.name}`}
+    >
+      {#if card}Edit{:else}<Edit3 size={15} />{/if}
+    </button>
+    <button
+      type="button"
+      onclick={() => onRequestDeleteSub(sub)}
+      class="icon-button delete-action"
+      title="Delete subscription"
+      aria-label={`Delete ${sub.name}`}
+    >
+      <Trash2 size={15} />
+    </button>
+  </div>
+{/snippet}
+
+<div class="ledger">
+  <header class="ledger-heading">
+    <h1 class="page-title">Subscriptions</h1>
+    <div class="heading-actions">
+      <button type="button" class="btn btn-secondary" onclick={triggerCSVExport}>
+        <Download size={16} />
+        Export CSV
+      </button>
+      <button type="button" class="btn btn-primary" onclick={onOpenAdd}>
+        <Plus size={16} />
+        Add subscription
+      </button>
+    </div>
+  </header>
+
+  <div class="ledger-controls">
+    <div class="filter-row">
+      <div class="search-field">
+        <Search size={16} />
         <input
-          type="text"
-          placeholder="Filter by name, notes, or payment..."
+          type="search"
+          placeholder="Search subscriptions"
+          aria-label="Search by name, category, notes, or payment method"
           bind:value={$searchQuery}
-          class="w-full bg-slate-50 dark:bg-slate-800/80 text-slate-900 dark:text-slate-100 text-xs font-medium pl-10 pr-4 py-2 rounded-xl border border-slate-200/70 dark:border-slate-700/70 focus:border-indigo-500 focus:bg-white dark:focus:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+          class="input"
         />
       </div>
 
-      <!-- Filters Row -->
-      <div class="flex flex-wrap items-center gap-2">
-        <!-- Category Filter -->
-        <select
-          bind:value={$filterCategory}
-          class="bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-medium px-3 py-2 rounded-xl border border-slate-200/70 dark:border-slate-700/70 focus:outline-none focus:border-indigo-500 cursor-pointer"
-          aria-label="Filter by category"
-        >
-          <option value="">All Categories</option>
-          {#each CATEGORIES as cat}
-            <option value={cat}>{cat}</option>
-          {/each}
-        </select>
+      <select class="select" bind:value={$filterCategory} aria-label="Filter by category">
+        <option value="">All categories</option>
+        {#each CATEGORIES as category}
+          <option value={category}>{category}</option>
+        {/each}
+      </select>
 
-        <!-- Payment Method Filter -->
-        <select
-          bind:value={selectedPaymentId}
-          class="bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-medium px-3 py-2 rounded-xl border border-slate-200/70 dark:border-slate-700/70 focus:outline-none focus:border-indigo-500 cursor-pointer"
-          aria-label="Filter by payment method"
-        >
-          <option value="">All Payment Methods</option>
-          {#each $paymentMethods as pm}
-            <option value={pm.id}>{pm.nickname}</option>
-          {/each}
-        </select>
+      <select class="select payment-filter" bind:value={selectedPaymentId} aria-label="Filter by payment method">
+        <option value="">All payment methods</option>
+        {#each $paymentMethods as payment}
+          <option value={payment.id}>{payment.nickname}</option>
+        {/each}
+      </select>
 
-        <!-- Sort Selector -->
-        <div class="flex items-center gap-1.5 bg-slate-50 dark:bg-slate-800 rounded-xl px-2.5 py-1.5 border border-slate-200/70 dark:border-slate-700/70">
-          <ArrowUpDown class="w-3.5 h-3.5 text-slate-400" />
-          <select
-            bind:value={sortBy}
-            class="bg-transparent text-xs font-medium text-slate-700 dark:text-slate-200 focus:outline-none cursor-pointer"
-            aria-label="Sort subscriptions"
-          >
-            <option value="date">Due Date</option>
-            <option value="price">Monthly Cost</option>
-            <option value="regular">Regular Price</option>
-            <option value="name">Name (A-Z)</option>
-          </select>
-        </div>
-
-        <!-- View Mode Switcher -->
-        <div class="flex items-center bg-slate-100 dark:bg-slate-800 p-0.5 rounded-xl border border-slate-200/60 dark:border-slate-700/60">
-          <button
-            type="button"
-            onclick={() => viewMode = 'table'}
-            class="p-1.5 rounded-lg text-xs {viewMode === 'table' ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs font-semibold' : 'text-slate-400 hover:text-slate-600'}"
-            title="Table View"
-            aria-label="Table view"
-          >
-            <TableIcon class="w-3.5 h-3.5" />
-          </button>
-          <button
-            type="button"
-            onclick={() => viewMode = 'cards'}
-            class="p-1.5 rounded-lg text-xs {viewMode === 'cards' ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs font-semibold' : 'text-slate-400 hover:text-slate-600'}"
-            title="Grid Cards View"
-            aria-label="Grid view"
-          >
-            <LayoutGrid class="w-3.5 h-3.5" />
-          </button>
-        </div>
-      </div>
+      <select class="select" bind:value={sortBy} aria-label="Sort subscriptions">
+        <option value="date">Due date</option>
+        <option value="price">Monthly cost</option>
+        <option value="regular">Regular price</option>
+        <option value="name">Name (A–Z)</option>
+      </select>
     </div>
 
-    <!-- Status Tabs -->
-    <div class="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-100 dark:border-slate-800">
-      {#each [
-        { id: '', label: 'All Plans', count: $subscriptions.length },
-        { id: 'active', label: 'Active', count: $subscriptions.filter(s => s.status === 'active').length },
-        { id: 'trial', label: 'Free Trials', count: $subscriptions.filter(s => s.status === 'trial').length },
-        { id: 'paused', label: 'Paused', count: $subscriptions.filter(s => s.status === 'paused').length },
-        { id: 'cancelled', label: 'Cancelled', count: $subscriptions.filter(s => s.status === 'cancelled').length }
-      ] as tab}
+    <div class="ledger-tools">
+      <div class="status-filters" role="group" aria-label="Filter by status">
+        <button type="button" aria-pressed={$filterStatus === ''} onclick={() => $filterStatus = ''}>
+          All plans <span class="filter-count">{$subscriptions.length}</span>
+        </button>
+        {#each statuses as key (key)}
+          {@const count = $subscriptions.filter(sub => sub.status === key).length}
+          <button type="button" aria-pressed={$filterStatus === key} onclick={() => $filterStatus = key}>
+            {statusLabels[key]} <span class="filter-count">{count}</span>
+          </button>
+        {/each}
+      </div>
+
+      <div class="view-switch" role="group" aria-label="Subscription layout">
         <button
           type="button"
-          onclick={() => $filterStatus = tab.id}
-          class="px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors {$filterStatus === tab.id ? 'bg-indigo-600 text-white' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'}"
+          class="icon-button"
+          onclick={() => viewMode = 'table'}
+          aria-pressed={viewMode === 'table'}
+          aria-label="Table view"
+          title="Table view"
         >
-          {tab.label} ({tab.count})
+          <TableIcon size={16} />
         </button>
-      {/each}
+        <button
+          type="button"
+          class="icon-button"
+          onclick={() => viewMode = 'cards'}
+          aria-pressed={viewMode === 'cards'}
+          aria-label="Grid view"
+          title="Grid view"
+        >
+          <LayoutGrid size={16} />
+        </button>
+      </div>
     </div>
   </div>
 
-  <!-- Summary Bar -->
-  <div class="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 px-1">
-    <div>
-      Showing <b class="text-slate-900 dark:text-white">{filtered.length}</b> subscriptions
-    </div>
-    <div>
-      Filtered monthly commitment: <b class="font-mono text-slate-900 dark:text-white">{formatMoney(filteredMonthlyTotal, $currency)}</b>
-    </div>
+  <div class="ledger-summary">
+    <p role="status"><b>{filtered.length}</b> {filtered.length === 1 ? 'subscription' : 'subscriptions'} shown</p>
+    <p>Monthly total <b>{formatMoney(filteredMonthlyTotal, $currency)}</b></p>
   </div>
 
-  <!-- Table View -->
-  {#if viewMode === 'table'}
-    <div class="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl shadow-subtle overflow-hidden">
-      {#if filtered.length === 0}
-        <div class="py-16 text-center">
-          <AlertCircle class="w-8 h-8 text-slate-300 dark:text-slate-600 mx-auto mb-2" />
-          <h3 class="text-sm font-semibold text-slate-700 dark:text-slate-300">No subscriptions found</h3>
-          <p class="text-xs text-slate-400 mt-1">Try clearing filters or search query.</p>
-        </div>
-      {:else}
-        <div class="overflow-x-auto">
-          <table class="w-full text-left border-collapse text-xs">
-            <thead>
-              <tr class="border-b border-slate-200/80 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/40 text-[11px] font-bold text-slate-400 uppercase tracking-wider">
-                <th class="py-3 px-4">Service</th>
-                <th class="py-3 px-4">Category</th>
-                <th class="py-3 px-4">Cost / Cadence</th>
-                <th class="py-3 px-4">Payment Method</th>
-                <th class="py-3 px-4">Next Renewal</th>
-                <th class="py-3 px-4">Status</th>
-                <th class="py-3 px-4 text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-slate-100 dark:divide-slate-800/70">
-              {#each filtered as sub}
-                <tr class="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors">
-                  <!-- Service Name + Initial -->
-                  <td class="py-3.5 px-4">
-                    <div class="flex items-center gap-3">
-                      <div
-                        class="w-9 h-9 rounded-xl flex items-center justify-center font-bold text-xs text-white shrink-0 shadow-xs"
-                        style="background-color: {sub.color || '#6366f1'}"
-                      >
-                        {sub.initials || sub.name.slice(0, 2).toUpperCase()}
-                      </div>
-                      <div>
-                        <div class="font-semibold text-slate-900 dark:text-white flex items-center gap-1.5">
-                          <span>{sub.name}</span>
-                          {#if sub.offerType !== 'none'}
-                            <span class="text-[9px] font-bold px-1.5 py-0.2 rounded bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300">
-                              DEAL
-                            </span>
-                          {/if}
-                        </div>
-                        {#if sub.notes}
-                          <div class="text-[10px] text-slate-400 truncate max-w-xs">{sub.notes}</div>
-                        {/if}
-                      </div>
+  {#if filtered.length === 0}
+    <div class="empty card">
+      <h2 class="section-heading">No subscriptions found</h2>
+      <p>{$subscriptions.length ? 'Try a different search or change your filters.' : 'Add a subscription to start tracking renewals.'}</p>
+    </div>
+  {:else if viewMode === 'table'}
+    <div class="table-scroll" role="region" aria-label="Subscription ledger" tabindex="0">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Service</th>
+            <th scope="col">Category</th>
+            <th scope="col">Cost / cadence</th>
+            <th scope="col">Payment method</th>
+            <th scope="col">Next renewal</th>
+            <th scope="col">Status</th>
+            <th scope="col" class="actions-heading">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {#each filtered as sub}
+            {@const price = effectivePrice(sub)}
+            <tr>
+              <th scope="row">
+                <div class="service">
+                  {@render serviceMark(sub)}
+                  <div class="service-details">
+                    <div class="service-name">
+                      {sub.name}
+                      {#if sub.offerType !== 'none'}
+                        <span class="deal">Deal</span>
+                      {/if}
                     </div>
-                  </td>
-
-                  <!-- Category -->
-                  <td class="py-3.5 px-4 text-slate-600 dark:text-slate-300 font-medium">
-                    <span class="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-[11px]">
-                      {sub.category}
-                    </span>
-                  </td>
-
-                  <!-- Cost / Cadence -->
-                  <td class="py-3.5 px-4">
-                    <div class="font-mono font-bold text-slate-900 dark:text-white text-xs">
-                      {formatMoney(effectivePrice(sub), sub.currency)}
-                      <span class="text-[11px] font-normal text-slate-400">/{CADENCE_LABELS[sub.cadence].toLowerCase()}</span>
-                    </div>
-                    {#if sub.regularPrice > effectivePrice(sub)}
-                      <div class="text-[10px] text-emerald-600 dark:text-emerald-400">
-                        Regular: {formatMoney(sub.regularPrice, sub.currency)}
-                      </div>
-                    {/if}
-                  </td>
-
-                  <!-- Payment Method -->
-                  <td class="py-3.5 px-4">
-                    {#if sub.paymentId && pmMap.has(sub.paymentId)}
-                      <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 text-[11px] font-medium border border-indigo-200/50 dark:border-indigo-800/50">
-                        <CreditCard class="w-3 h-3" />
-                        <span>{pmMap.get(sub.paymentId)}</span>
-                      </span>
-                    {:else}
-                      <span class="text-[11px] text-slate-400 italic">Unassigned</span>
-                    {/if}
-                  </td>
-
-                  <!-- Next Renewal -->
-                  <td class="py-3.5 px-4">
-                    <div class="font-medium text-slate-800 dark:text-slate-200">
-                      {formatDate(sub.nextDate)}
-                    </div>
-                    <div class="text-[10px] {daysUntil(sub.nextDate) <= 3 ? 'text-amber-600 dark:text-amber-400 font-bold' : 'text-slate-400'}">
-                      {dueLabel(sub.nextDate)}
-                    </div>
-                  </td>
-
-                  <!-- Status -->
-                  <td class="py-3.5 px-4">
-                    {#if sub.status === 'active'}
-                      <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300">
-                        ACTIVE
-                      </span>
-                    {:else if sub.status === 'trial'}
-                      <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300">
-                        FREE TRIAL
-                      </span>
-                    {:else if sub.status === 'paused'}
-                      <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
-                        PAUSED
-                      </span>
-                    {:else}
-                      <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300">
-                        CANCELLED
-                      </span>
-                    {/if}
-                  </td>
-
-                  <!-- Actions -->
-                  <td class="py-3.5 px-4 text-right">
-                    <div class="inline-flex items-center gap-1">
-                      <button
-                        type="button"
-                        onclick={() => advanceSubscriptionDate(sub.id)}
-                        class="p-1.5 text-slate-400 hover:text-emerald-600 dark:hover:text-emerald-400 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-                        title="Mark as paid (advance renewal date)"
-                      >
-                        <Check class="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onclick={() => toggleSubscriptionPause(sub.id)}
-                        class="p-1.5 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-                        title={sub.status === 'paused' ? 'Resume subscription' : 'Pause subscription'}
-                      >
-                        {#if sub.status === 'paused'}
-                          <Play class="w-3.5 h-3.5" />
-                        {:else}
-                          <Pause class="w-3.5 h-3.5" />
-                        {/if}
-                      </button>
-                      <button
-                        type="button"
-                        onclick={() => onEditSub(sub)}
-                        class="p-1.5 text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-                        title="Edit subscription"
-                      >
-                        <Edit3 class="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onclick={() => onRequestDeleteSub(sub)}
-                        class="p-1.5 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-                        title="Delete subscription"
-                      >
-                        <Trash2 class="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              {/each}
-            </tbody>
-          </table>
-        </div>
-      {/if}
+                    {#if sub.notes}<div class="note" title={sub.notes}>{sub.notes}</div>{/if}
+                  </div>
+                </div>
+              </th>
+              <td>{sub.category}</td>
+              <td>
+                <span class="ledger-number">{formatMoney(price, sub.currency)}</span>
+                <span class="detail">{CADENCE_LABELS[sub.cadence]}</span>
+                {#if sub.regularPrice > price}
+                  <span class="detail">Regular {formatMoney(sub.regularPrice, sub.currency)}</span>
+                {/if}
+              </td>
+              <td>{pmMap.get(sub.paymentId) || 'Unassigned'}</td>
+              <td>
+                <span class="renewal-date">{formatDate(sub.nextDate)}</span>
+                {#if sub.nextDate}
+                  <span class="detail" class:urgent={daysUntil(sub.nextDate) <= 3}>{dueLabel(sub.nextDate)}</span>
+                {/if}
+              </td>
+              <td>{@render status(sub)}</td>
+              <td>{@render recordActions(sub)}</td>
+            </tr>
+          {/each}
+        </tbody>
+      </table>
     </div>
   {:else}
-    <!-- Grid Cards View -->
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
       {#each filtered as sub}
-        <div class="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-subtle flex flex-col justify-between hover:border-indigo-300 dark:hover:border-indigo-800 transition-all">
-          <div>
-            <div class="flex items-start justify-between gap-3">
-              <div class="flex items-center gap-2.5">
-                <div
-                  class="w-10 h-10 rounded-xl flex items-center justify-center font-bold text-xs text-white shrink-0 shadow-xs"
-                  style="background-color: {sub.color || '#6366f1'}"
-                >
-                  {sub.initials || sub.name.slice(0, 2).toUpperCase()}
-                </div>
-                <div>
-                  <h3 class="font-bold text-sm text-slate-900 dark:text-white leading-tight">{sub.name}</h3>
-                  <span class="text-[10px] text-slate-400">{sub.category}</span>
-                </div>
+        <article class="card record">
+          <header class="record-heading">
+            <div class="service">
+              {@render serviceMark(sub)}
+              <div class="service-details">
+                <h2>{sub.name}</h2>
+                <p class="detail">{sub.category}</p>
               </div>
-              <div>
-                {#if sub.status === 'active'}
-                  <span class="px-2 py-0.5 rounded-full text-[9px] font-bold bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300">
-                    ACTIVE
-                  </span>
-                {:else if sub.status === 'trial'}
-                  <span class="px-2 py-0.5 rounded-full text-[9px] font-bold bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300">
-                    TRIAL
-                  </span>
-                {:else if sub.status === 'paused'}
-                  <span class="px-2 py-0.5 rounded-full text-[9px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
-                    PAUSED
-                  </span>
-                {:else}
-                  <span class="px-2 py-0.5 rounded-full text-[9px] font-bold bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300">
-                    CANCELLED
-                  </span>
+            </div>
+            {@render status(sub)}
+          </header>
+
+          <dl class="record-details">
+            <div>
+              <dt>Cost</dt>
+              <dd>
+                <span class="ledger-number">{formatMoney(effectivePrice(sub), sub.currency)}</span>
+                <span class="detail">{CADENCE_LABELS[sub.cadence]}</span>
+              </dd>
+            </div>
+            <div>
+              <dt>Next renewal</dt>
+              <dd>
+                {formatDate(sub.nextDate)}
+                {#if sub.nextDate}
+                  <span class="detail" class:urgent={daysUntil(sub.nextDate) <= 3}>{dueLabel(sub.nextDate)}</span>
                 {/if}
-              </div>
+              </dd>
             </div>
+            <div>
+              <dt>Payment method</dt>
+              <dd>{pmMap.get(sub.paymentId) || 'Unassigned'}</dd>
+            </div>
+          </dl>
 
-            <div class="mt-4 p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 space-y-2">
-              <div class="flex items-center justify-between text-xs">
-                <span class="text-slate-400">Current Cost:</span>
-                <span class="font-mono font-bold text-slate-900 dark:text-white">
-                  {formatMoney(effectivePrice(sub), sub.currency)} <span class="font-normal text-[10px] text-slate-400">/{CADENCE_LABELS[sub.cadence].toLowerCase()}</span>
-                </span>
-              </div>
-              <div class="flex items-center justify-between text-xs">
-                <span class="text-slate-400">Next Renewal:</span>
-                <span class="font-semibold text-slate-800 dark:text-slate-200">
-                  {formatDate(sub.nextDate)} ({dueLabel(sub.nextDate)})
-                </span>
-              </div>
-              <div class="flex items-center justify-between text-xs">
-                <span class="text-slate-400">Paid Via:</span>
-                <span class="font-medium text-slate-700 dark:text-slate-300">
-                  {pmMap.get(sub.paymentId) || 'Unassigned'}
-                </span>
-              </div>
-            </div>
-          </div>
-
-          <div class="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
-            <button
-              type="button"
-              onclick={() => advanceSubscriptionDate(sub.id)}
-              class="inline-flex items-center gap-1 text-xs font-semibold text-emerald-600 dark:text-emerald-400 hover:underline"
-            >
-              <Check class="w-3.5 h-3.5" />
-              <span>Mark Paid</span>
-            </button>
-            <div class="flex items-center gap-1">
-              <button
-                type="button"
-                onclick={() => onEditSub(sub)}
-                class="px-2.5 py-1 text-xs font-semibold rounded-lg text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-              >
-                Edit
-              </button>
-              <button
-                type="button"
-                onclick={() => onRequestDeleteSub(sub)}
-                class="p-1 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 rounded-lg transition-colors"
-              >
-                <Trash2 class="w-3.5 h-3.5" />
-              </button>
-            </div>
-          </div>
-        </div>
+          {@render recordActions(sub, true)}
+        </article>
       {/each}
     </div>
   {/if}
 </div>
+
+<style>
+  .ledger-heading,
+  .heading-actions,
+  .ledger-tools,
+  .ledger-summary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .ledger-heading {
+    align-items: end;
+    gap: 1.25rem;
+    padding-block-end: 1.25rem;
+    border-block-end: 1px solid var(--ink);
+  }
+
+  .heading-actions {
+    justify-content: start;
+    gap: 0.625rem;
+  }
+
+  .filter-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.625rem;
+    padding-block: 1rem;
+  }
+
+  .search-field {
+    position: relative;
+    flex: 2 1 13rem;
+    min-width: 0;
+  }
+
+  .search-field :global(svg) {
+    position: absolute;
+    inset-inline-start: 0.75rem;
+    inset-block-start: 50%;
+    transform: translateY(-50%);
+    color: var(--muted);
+    pointer-events: none;
+  }
+
+  .search-field input {
+    width: 100%;
+    padding-inline-start: 2.25rem;
+  }
+
+  .filter-row select {
+    flex: 1 1 8rem;
+    width: auto;
+    min-width: 0;
+  }
+
+  .filter-row .payment-filter {
+    flex-basis: 10rem;
+  }
+
+  .ledger-tools {
+    gap: 0.5rem 1rem;
+    padding-block: 0.375rem;
+    border-block: 1px solid var(--line);
+  }
+
+  .status-filters,
+  .view-switch,
+  .record-actions {
+    display: flex;
+    align-items: center;
+  }
+
+  .status-filters {
+    flex-wrap: wrap;
+    gap: 0.125rem 0.25rem;
+  }
+
+  .status-filters button {
+    min-height: 2.25rem;
+    padding-inline: 0.5rem;
+    border-block-end: 2px solid transparent;
+    color: var(--muted);
+    font-size: 0.875rem;
+    text-align: left;
+  }
+
+  .status-filters button:hover,
+  .status-filters button[aria-pressed='true'] {
+    color: var(--accent);
+  }
+
+  .status-filters button[aria-pressed='true'] {
+    border-color: var(--accent);
+  }
+
+  .filter-count,
+  .ledger-summary b,
+  .ledger-number,
+  .renewal-date,
+  .service-mark {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .filter-count {
+    margin-inline-start: 0.2em;
+    font-size: 0.75em;
+  }
+
+  .view-switch {
+    gap: 1px;
+    background-color: var(--line);
+    border: 1px solid var(--line);
+  }
+
+  .view-switch button {
+    border: 0;
+    border-radius: 0;
+    background-color: var(--paper);
+  }
+
+  .view-switch button:hover,
+  .view-switch button[aria-pressed='true'] {
+    background-color: var(--accent-wash);
+    color: var(--accent);
+  }
+
+  .ledger-summary {
+    gap: 0.375rem 1rem;
+    margin-block: 0.875rem;
+    color: var(--muted);
+    font-size: 0.875rem;
+  }
+
+  .ledger-summary b {
+    color: var(--ink);
+  }
+
+  .table-scroll {
+    overflow-x: auto;
+    border-block-end: 1px solid var(--ink);
+  }
+
+  table {
+    width: 100%;
+    min-width: 44rem;
+    border-collapse: collapse;
+    font-size: 0.875rem;
+    text-align: left;
+  }
+
+  thead {
+    border-block: 1px solid var(--ink);
+    background: var(--wash);
+  }
+
+  thead th {
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    font-weight: 500;
+  }
+
+  th,
+  td {
+    padding: 0.875rem 0.75rem;
+    text-align: left;
+  }
+
+  tbody tr + tr {
+    border-block-start: 1px solid var(--line);
+  }
+
+  tbody tr:hover,
+  tbody tr:focus-within {
+    background-color: color-mix(in srgb, var(--sheet) 70%, transparent);
+  }
+
+  .actions-heading {
+    text-align: right;
+  }
+
+  .service {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    gap: 0.625rem;
+  }
+
+  .service-mark {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 2.25rem;
+    height: 2.25rem;
+    border: 1px solid var(--line);
+    border-block-start: 2px solid var(--service-color);
+    background-color: var(--wash);
+    font-size: 0.75rem;
+    font-weight: 600;
+  }
+
+  .service-details {
+    min-width: 0;
+  }
+
+  .service-name {
+    overflow-wrap: anywhere;
+    font-weight: 650;
+  }
+
+  .deal {
+    margin-inline-start: 0.25rem;
+    color: var(--accent);
+    font-family: var(--font-mono);
+    font-size: 0.6875rem;
+    font-weight: 500;
+  }
+
+  .note,
+  .detail {
+    color: var(--muted);
+    font-size: 0.75rem;
+    font-weight: 400;
+  }
+
+  .note {
+    overflow: hidden;
+    max-width: 18ch;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  .detail {
+    display: block;
+  }
+
+  .urgent {
+    color: var(--accent);
+    font-weight: 600;
+  }
+
+  .renewal-date {
+    font-size: 0.75rem;
+    white-space: nowrap;
+  }
+
+  .status {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 0.375rem;
+    color: var(--muted);
+    white-space: nowrap;
+    font-size: 0.8125rem;
+  }
+
+  .status::before {
+    width: 0.375rem;
+    height: 0.375rem;
+    flex-shrink: 0;
+    border: 1px solid currentColor;
+    border-radius: 50%;
+    content: '';
+  }
+
+  .status[data-status='active'] {
+    color: var(--ink);
+  }
+
+  .status[data-status='active']::before {
+    background-color: currentColor;
+  }
+
+  .status[data-status='trial'] {
+    color: var(--accent);
+  }
+
+  .status[data-status='cancelled']::before {
+    border-radius: 0;
+    border-width: 1px 0 0;
+    height: 0;
+    align-self: center;
+  }
+
+  .record-actions {
+    justify-content: end;
+    gap: 0.125rem;
+  }
+
+  .record-actions .icon-button {
+    flex-shrink: 0;
+    min-width: 2rem;
+    width: 2rem;
+    min-height: 2rem;
+  }
+
+  .delete-action:hover {
+    color: var(--accent);
+  }
+
+  .record {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    padding: 1rem;
+  }
+
+  .record-heading {
+    display: flex;
+    justify-content: space-between;
+    align-items: start;
+    gap: 0.625rem;
+    padding-block-end: 0.875rem;
+    border-block-end: 1px solid var(--ink);
+  }
+
+  .record-heading h2 {
+    font-family: var(--font-display);
+    font-size: 1.25rem;
+    line-height: 1.2;
+    overflow-wrap: anywhere;
+  }
+
+  .record-details {
+    margin-block-end: 0.5rem;
+  }
+
+  .record-details div {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr);
+    gap: 0.5rem;
+    padding-block: 0.625rem;
+    border-block-end: 1px solid var(--line);
+    font-size: 0.875rem;
+  }
+
+  .record-details dt {
+    color: var(--muted);
+  }
+
+  .record-details dd {
+    text-align: right;
+    overflow-wrap: anywhere;
+  }
+
+  .card-actions {
+    margin-block-start: auto;
+  }
+
+  .card-actions > :first-child {
+    margin-inline-end: auto;
+  }
+
+  .text-action {
+    display: inline-flex;
+    gap: 0.375rem;
+    align-items: center;
+    min-height: 2.25rem;
+    padding-inline: 0.5rem;
+    font-size: 0.875rem;
+    font-weight: 600;
+  }
+
+  .text-action:hover {
+    color: var(--accent);
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+
+  .empty {
+    padding: 2.5rem 1.25rem;
+    border-inline: 0;
+    text-align: center;
+  }
+
+  .empty p {
+    margin-block-start: 0.5rem;
+    color: var(--muted);
+  }
+</style>

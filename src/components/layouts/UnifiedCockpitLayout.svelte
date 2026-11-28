@@ -1,13 +1,10 @@
 <script lang="ts">
   import {
+    activeTab,
     subscriptions,
     paymentMethods,
     currency,
-    totalMonthlySpend,
-    totalAnnualSpend,
     totalSavings,
-    upcomingRenewals,
-    smartSuggestions,
     categoryBreakdown,
     advanceSubscriptionDate,
     toggleSubscriptionPause,
@@ -20,94 +17,45 @@
     dueLabel,
     effectivePrice,
     effectiveMonthlyPrice,
-    calculateSavings,
     CADENCE_LABELS,
     daysUntil
   } from '../../lib/calculations';
-  import { CATEGORIES, type Subscription, type PaymentMethod, type Category } from '../../lib/types';
-  import {
-    TrendingUp,
-    Sparkles,
-    Calendar,
-    Clock,
-    CreditCard,
-    Check,
-    Plus,
-    Tag,
-    AlertCircle,
-    ArrowUpRight,
-    Search,
-    Copy,
-    Edit3,
-    Trash2,
-    Pause,
-    Play,
-    Layers,
-    Shield
-  } from 'lucide-svelte';
+  import { CATEGORIES, type Subscription } from '../../lib/types';
+  import { ArrowUpRight, Check, Copy, Edit3, Pause, Play, Plus, Search, Trash2 } from 'lucide-svelte';
 
   export let onOpenAdd: () => void;
   export let onEditSub: (sub: Subscription) => void;
   export let onRequestDeleteSub: (sub: Subscription) => void;
 
-  // State
-  let selectedCardId: string = 'all';
+  let selectedCardId = 'all';
   let searchQuery = '';
-  let selectedCategory: string = '';
-  let selectedStatus: string = '';
+  let selectedCategory = '';
+  let selectedSubId = '';
   let copiedCodeId: string | null = null;
 
-  // Selected subscription for the Swiss right-hand inspector
-  let selectedSubId: string = '';
+  $: paymentsById = new Map($paymentMethods.map(payment => [payment.id, payment]));
+  $: if (selectedCardId !== 'all' && !paymentsById.has(selectedCardId)) selectedCardId = 'all';
 
-  const pmMap = new Map<string, PaymentMethod>();
-  $: {
-    pmMap.clear();
-    $paymentMethods.forEach(p => pmMap.set(p.id, p));
-  }
+  $: query = searchQuery.trim().toLowerCase();
+  $: filteredSubs = $subscriptions.filter(sub => {
+    if (selectedCardId !== 'all' && sub.paymentId !== selectedCardId) return false;
+    if (selectedCategory && sub.category !== selectedCategory) return false;
+    const payment = paymentsById.get(sub.paymentId)?.nickname || '';
+    return !query || `${sub.name} ${sub.category} ${sub.notes || ''} ${payment}`.toLowerCase().includes(query);
+  });
+  $: selectedSub = filteredSubs.find(sub => sub.id === selectedSubId) ?? filteredSubs[0];
+  $: activePlans = $subscriptions.filter(sub => sub.status === 'active' || sub.status === 'trial').length;
+  $: billableSubs = filteredSubs.filter(sub => sub.status === 'active' || sub.status === 'trial');
+  $: visibleMonthlySpend = billableSubs.reduce((sum, sub) => sum + effectiveMonthlyPrice(sub), 0);
+  $: expiringOffers = filteredSubs.filter(sub => sub.offerEnd && daysUntil(sub.offerEnd) >= 0 && daysUntil(sub.offerEnd) <= 30);
 
-  // Filter subscriptions based on:
-  // 1. Selected payment card filter (Neo-physical style)
-  // 2. Search query
-  // 3. Category
-  // 4. Status
-  $: filteredSubs = $subscriptions.filter(s => {
-    if (selectedCardId !== 'all' && s.paymentId !== selectedCardId) return false;
-    if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase().trim();
-      const pmName = pmMap.get(s.paymentId)?.nickname || '';
-      const text = `${s.name} ${s.category} ${s.notes || ''} ${pmName}`.toLowerCase();
-      if (!text.includes(q)) return false;
-    }
-    if (selectedCategory && s.category !== selectedCategory) return false;
-    if (selectedStatus && s.status !== selectedStatus) return false;
-    return true;
+  $: paymentStats = $paymentMethods.map(payment => {
+    const linked = $subscriptions.filter(sub => sub.paymentId === payment.id && sub.status !== 'cancelled');
+    const spend = linked.filter(sub => sub.status !== 'paused').reduce((sum, sub) => sum + effectiveMonthlyPrice(sub), 0);
+    return { payment, count: linked.length, spend };
   });
 
-  // Keep inspector selected sub valid
-  $: selectedSub = filteredSubs.find(s => s.id === selectedSubId) || filteredSubs[0] || $subscriptions[0];
-
-  // Card specific metrics
-  $: activeCard = $paymentMethods.find(p => p.id === selectedCardId);
-
-  $: visibleMonthlySpend = filteredSubs
-    .filter(s => s.status !== 'cancelled' && s.status !== 'paused')
-    .reduce((sum, s) => sum + effectiveMonthlyPrice(s), 0);
-
-  $: expiringTrials = filteredSubs.filter(s => s.offerEnd && daysUntil(s.offerEnd) >= 0 && daysUntil(s.offerEnd) <= 30);
-
-  function getCardSubCount(pmId: string): number {
-    return $subscriptions.filter(s => s.paymentId === pmId && s.status !== 'cancelled').length;
-  }
-
-  function getCardMonthlySpend(pmId: string): number {
-    return $subscriptions
-      .filter(s => s.paymentId === pmId && s.status !== 'cancelled' && s.status !== 'paused')
-      .reduce((sum, s) => sum + effectiveMonthlyPrice(s), 0);
-  }
-
   async function copyCoupon(code: string, id: string) {
-    if (!code) return;
     try {
       await navigator.clipboard.writeText(code);
       copiedCodeId = id;
@@ -121,418 +69,572 @@
   }
 </script>
 
-<div class="space-y-6">
-  <!-- ========================================================================= -->
-  <!-- 1. TOP: NEO-PHYSICAL PAYMENT METHOD WISE CAROUSEL FILTER -->
-  <!-- ========================================================================= -->
-  <div class="space-y-2.5">
-    <div class="flex items-center justify-between">
-      <div class="flex items-center gap-2">
-        <Layers class="w-4 h-4 text-indigo-500" />
-        <h2 class="text-sm font-bold text-slate-900 dark:text-white uppercase tracking-wider">
-          Payment Method Allocation Deck
-        </h2>
-        <span class="text-xs text-slate-400">
-          (Click card to filter liabilities)
-        </span>
-      </div>
-
-      <div class="flex items-center gap-2">
-        <button
-          type="button"
-          onclick={() => selectedCardId = 'all'}
-          class="px-3 py-1.5 text-xs font-semibold rounded-xl transition-all {selectedCardId === 'all' ? 'bg-indigo-600 text-white shadow-sm' : 'bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-300 dark:hover:bg-slate-700'}"
-        >
-          All Cards ({$subscriptions.filter(s => s.status !== 'cancelled').length})
-        </button>
-      </div>
-    </div>
-
-    <!-- Horizontal Card Deck -->
-    <div class="flex gap-4 overflow-x-auto pb-3 pt-1 snap-x scrollbar-none">
-      {#each $paymentMethods as pm}
-        {@const isSelected = selectedCardId === pm.id}
-        {@const count = getCardSubCount(pm.id)}
-        {@const spend = getCardMonthlySpend(pm.id)}
-
-        <button
-          type="button"
-          onclick={() => selectedCardId = pm.id}
-          class="w-72 shrink-0 p-4 rounded-2xl text-left text-white transition-all snap-start relative flex flex-col justify-between min-h-[155px] cursor-pointer {isSelected ? 'scale-102 ring-4 ring-indigo-500 shadow-float' : 'opacity-85 hover:opacity-100 hover:-translate-y-1 shadow-card'} {pm.brand === 'Visa' ? 'bg-gradient-to-tr from-blue-900 via-indigo-900 to-slate-900 border border-blue-400/30' : pm.brand === 'Mastercard' ? 'bg-gradient-to-tr from-slate-900 via-zinc-900 to-amber-950 border border-amber-400/30' : pm.brand === 'Amex' ? 'bg-gradient-to-tr from-emerald-950 via-teal-900 to-slate-900 border border-emerald-400/30' : 'bg-gradient-to-tr from-slate-900 via-slate-800 to-indigo-950 border border-slate-700'}"
-        >
-          <div class="flex items-center justify-between w-full">
-            <span class="text-[11px] font-mono font-bold uppercase tracking-wider bg-white/10 px-2 py-0.5 rounded border border-white/15">
-              {pm.brand}
-            </span>
-            {#if pm.id === $defaultPayment}
-              <span class="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-emerald-500/30 text-emerald-300">
-                DEFAULT
-              </span>
-            {/if}
-          </div>
-
-          <div class="my-2">
-            <div class="text-[10px] text-white/60 uppercase font-medium">ACCOUNT / LABEL</div>
-            <div class="font-bold text-sm tracking-wide text-white truncate">{pm.nickname}</div>
-            <div class="font-mono text-xs tracking-widest text-white/80 mt-1">
-              •••• {pm.last4 || 'AUTO'}
-            </div>
-          </div>
-
-          <div class="flex items-center justify-between text-xs pt-2 border-t border-white/10 w-full">
-            <span class="text-white/70 text-[11px]">{count} linked plans</span>
-            <span class="font-mono font-bold text-white">{formatMoney(spend, $currency)}/mo</span>
-          </div>
-        </button>
-      {/each}
+<section class="ledger-hero" aria-labelledby="ledger-title">
+  <div>
+    <h1 id="ledger-title" class="ledger-title"><em>Sub</em>scriptly</h1>
+    <p class="ledger-lede">A personal ledger for subscriptions, renewals, and the cards they’re charged to.</p>
+    <div class="hero-actions flex flex-wrap gap-2.5">
+      <button type="button" class="btn btn-primary" onclick={onOpenAdd}>
+        <Plus size={16} aria-hidden="true" /> Add subscription
+      </button>
+      <button type="button" class="btn btn-secondary" onclick={() => activeTab.set('subscriptions')}>
+        View subscriptions <ArrowUpRight size={15} aria-hidden="true" />
+      </button>
     </div>
   </div>
 
-  <!-- ========================================================================= -->
-  <!-- 2. MIDDLE: BENTO GRID WIDGETS & STATS -->
-  <!-- ========================================================================= -->
-  <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
-    <!-- Tile 1: Hero Burn Rate Widget (Span 2) -->
-    <div class="md:col-span-2 p-5 rounded-3xl bg-gradient-to-br from-indigo-950 via-slate-900 to-slate-950 border border-indigo-500/30 text-white shadow-card flex flex-col justify-between">
-      <div class="flex items-center justify-between">
-        <span class="text-xs font-bold uppercase tracking-wider text-indigo-400">
-          {selectedCardId === 'all' ? 'Total Monthly Burn Rate' : `Card Spend: ${activePayment?.nickname}`}
-        </span>
-        <TrendingUp class="w-4 h-4 text-emerald-400" />
-      </div>
+  <div class="ledger-seal">
+    <span class="eyebrow">In circulation</span>
+    <span class="seal-count">{activePlans}</span>
+    <span class="eyebrow">{activePlans === 1 ? 'Active plan' : 'Active plans'}</span>
+  </div>
+</section>
 
-      <div class="my-3">
-        <div class="text-3xl sm:text-4xl font-black font-mono tracking-tight text-white">
-          {formatMoney(visibleMonthlySpend, $currency)}
-        </div>
-        <p class="text-xs text-slate-300 mt-1">
-          {filteredSubs.length} active plans · Annualized commitment: <b class="text-white font-mono">{formatMoney(visibleMonthlySpend * 12, $currency)}</b>
-        </p>
-      </div>
-
-      <div class="pt-2 border-t border-white/10 flex items-center justify-between text-xs text-slate-400">
-        <span class="flex items-center gap-1.5">
-          <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-          Normalized 30-day cadence
-        </span>
-        <span class="text-emerald-400 font-semibold font-mono">+{formatMoney($totalSavings, $currency)} saved via deals</span>
-      </div>
-    </div>
-
-    <!-- Tile 2: Trial & Offer Countdown Radar (Span 1) -->
-    <div class="p-5 rounded-3xl bg-white dark:bg-slate-900 border border-amber-200 dark:border-amber-900/60 shadow-subtle flex flex-col justify-between">
-      <div class="flex items-center justify-between text-xs font-bold text-amber-600 dark:text-amber-400 uppercase tracking-wider">
-        <span>Trial & Deal Watch</span>
-        <Clock class="w-4 h-4 text-amber-500" />
-      </div>
-
-      <div class="my-2">
-        <div class="text-3xl font-black font-mono text-amber-600 dark:text-amber-400">
-          {expiringTrials.length}
-        </div>
-        <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">
-          {expiringTrials.length === 1 ? '1 deal expiring' : `${expiringTrials.length} deals expiring`} in 30 days
-        </p>
-      </div>
-
-      <div class="text-[11px] text-slate-500 pt-2 border-t border-slate-100 dark:border-slate-800">
-        Cancel or renegotiate before price hike.
-      </div>
-    </div>
-
-    <!-- Tile 3: Top Category Share Meter (Span 1) -->
-    <div class="p-5 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-subtle flex flex-col justify-between">
-      <div class="flex items-center justify-between text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
-        <span>Category Share</span>
-        <Tag class="w-4 h-4 text-indigo-500" />
-      </div>
-
-      <div class="space-y-2 my-2">
-        {#each $categoryBreakdown.slice(0, 3) as cat}
-          <div>
-            <div class="flex justify-between text-[11px] mb-0.5">
-              <span class="text-slate-600 dark:text-slate-300 truncate max-w-[100px]">{cat.name}</span>
-              <span class="font-mono font-bold text-slate-900 dark:text-white">{cat.percent}%</span>
+<section class="ledger-summary" aria-label="Spending summary">
+  <div class="summary-spend">
+    <p class="eyebrow accent">Monthly spend</p>
+    <p class="spend-amount">{formatMoney(visibleMonthlySpend, $currency)}</p>
+    <p class="muted text-sm">
+      <span class="font-mono">{formatMoney(visibleMonthlySpend * 12, $currency)}</span> per year
+      {#if selectedCardId !== 'all'}
+        <span class="spend-filter">on {paymentsById.get(selectedCardId)?.nickname}</span>
+      {/if}
+    </p>
+  </div>
+  <div class="summary-watch">
+    <p class="eyebrow accent">Offer watch</p>
+    <p class="summary-amount">{expiringOffers.length}</p>
+    <p class="muted text-sm">{expiringOffers.length === 1 ? 'Offer ending' : 'Offers ending'} in 30 days</p>
+    <p class="savings-line text-sm"><span class="font-mono">{formatMoney($totalSavings, $currency)}</span> in total savings</p>
+  </div>
+  <div class="summary-categories">
+    <p class="eyebrow accent">Top spending categories</p>
+    {#if $categoryBreakdown.length}
+      <ul class="category-list">
+        {#each $categoryBreakdown.slice(0, 3) as category (category.name)}
+          <li>
+            <div class="flex justify-between gap-2 text-sm">
+              <span>{category.name}</span>
+              <span class="font-mono text-xs">{category.percent}%</span>
             </div>
-            <div class="w-full h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
-              <div class="h-full rounded-full" style="width: {cat.percent}%; background-color: {cat.color}"></div>
+            <div class="category-track" aria-hidden="true">
+              <div style:width={`${category.percent}%`}></div>
             </div>
-          </div>
+          </li>
         {/each}
-      </div>
+      </ul>
+    {:else}
+      <p class="muted mt-2 text-sm">No spending recorded.</p>
+    {/if}
+  </div>
+</section>
 
-      <div class="text-[11px] text-indigo-600 dark:text-indigo-400 font-semibold pt-1 border-t border-slate-100 dark:border-slate-800">
-        {$categoryBreakdown[0]?.name || 'All'} leads spend
-      </div>
-    </div>
+<section class="register" aria-labelledby="register-heading">
+  <div class="register-heading">
+    <h2 id="register-heading" class="section-heading">The subscription register</h2>
+    <p class="register-count font-mono muted text-xs">{filteredSubs.length} {filteredSubs.length === 1 ? 'entry' : 'entries'}</p>
   </div>
 
-  <!-- ========================================================================= -->
-  <!-- 3. MAIN: MASTER-DETAIL SPLIT VIEW (SWISS DETAILS INSPECTOR ON RIGHT) -->
-  <!-- ========================================================================= -->
-  <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-    <!-- Left: Subscription Roster Table / Cards (7 Cols) -->
-    <div class="lg:col-span-7 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl p-5 shadow-subtle space-y-4">
-      <!-- Toolbar: Search + Quick Category Filter -->
-      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div class="relative flex-1">
-          <Search class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            placeholder="Search plans or notes..."
-            bind:value={searchQuery}
-            class="w-full bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white text-xs font-medium pl-9 pr-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 focus:outline-none focus:border-indigo-500"
-          />
-        </div>
+  <div class="payment-index" aria-label="Filter by payment method" role="group">
+    <button type="button" class="payment-slip" onclick={() => selectedCardId = 'all'} aria-pressed={selectedCardId === 'all'}>
+      <span>All payment methods</span>
+      <span class="slip-detail">{$subscriptions.filter(sub => sub.status !== 'cancelled').length} plans</span>
+    </button>
+    {#each paymentStats as { payment, count, spend } (payment.id)}
+      <button
+        type="button"
+        class="payment-slip"
+        aria-pressed={selectedCardId === payment.id}
+        onclick={() => selectedCardId = payment.id}
+      >
+        <span>{payment.nickname}</span>
+        <span class="slip-detail">
+          {payment.brand}{payment.last4 ? ` ···· ${payment.last4}` : ''}{payment.id === $defaultPayment ? ' · Default' : ''}
+        </span>
+        <span class="slip-detail">{count} {count === 1 ? 'plan' : 'plans'} · {formatMoney(spend, $currency)}/mo</span>
+      </button>
+    {/each}
+  </div>
 
-        <div class="flex items-center gap-2">
-          <select
-            bind:value={selectedCategory}
-            class="bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-medium px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 focus:outline-none focus:border-indigo-500"
-          >
-            <option value="">All Categories</option>
-            {#each CATEGORIES as cat}
-              <option value={cat}>{cat}</option>
-            {/each}
-          </select>
-
-          <button
-            type="button"
-            onclick={onOpenAdd}
-            class="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm shrink-0"
-          >
-            <Plus class="w-3.5 h-3.5" />
-            <span>Add</span>
-          </button>
-        </div>
-      </div>
-
-      <!-- Subscriptions List -->
-      <div class="divide-y divide-slate-100 dark:divide-slate-800 max-h-[580px] overflow-y-auto pr-1">
-        {#if filteredSubs.length === 0}
-          <div class="py-16 text-center text-xs text-slate-400">
-            No subscriptions match the selected card and filters.
-          </div>
-        {:else}
-          {#each filteredSubs as sub}
-            {@const isSelected = selectedSub?.id === sub.id}
-            {@const dueDays = daysUntil(sub.nextDate)}
-
-            <div
-              onclick={() => selectedSubId = sub.id}
-              class="py-3 px-3 rounded-2xl cursor-pointer transition-all flex items-center justify-between gap-3 my-1 {isSelected ? 'bg-indigo-50 dark:bg-indigo-950/60 ring-2 ring-indigo-500/50 shadow-xs' : 'hover:bg-slate-50 dark:hover:bg-slate-800/40'}"
-            >
-              <!-- Service Info -->
-              <div class="flex items-center gap-3 min-w-0">
-                <div
-                  class="w-10 h-10 rounded-xl flex items-center justify-center font-bold text-xs text-white shrink-0 shadow-xs"
-                  style="background-color: {sub.color || '#6366f1'}"
-                >
-                  {sub.initials || sub.name.slice(0, 2).toUpperCase()}
-                </div>
-                <div class="min-w-0">
-                  <div class="flex items-center gap-1.5">
-                    <span class="font-bold text-sm text-slate-900 dark:text-white truncate">{sub.name}</span>
-                    {#if sub.status === 'trial'}
-                      <span class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-950 text-amber-700 dark:text-amber-300">
-                        TRIAL
-                      </span>
-                    {:else if sub.offerType !== 'none'}
-                      <span class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300">
-                        OFFER
-                      </span>
-                    {/if}
-                  </div>
-                  <div class="text-[11px] text-slate-400 flex items-center gap-1.5 mt-0.5">
-                    <span>{sub.category}</span>
-                    <span>•</span>
-                    <span class="text-slate-600 dark:text-slate-300 font-medium">{pmMap.get(sub.paymentId)?.nickname || 'Unassigned'}</span>
-                  </div>
-                </div>
-              </div>
-
-              <!-- Price & Due Date -->
-              <div class="flex items-center gap-4 shrink-0">
-                <div class="text-right">
-                  <div class="font-mono font-bold text-sm text-slate-900 dark:text-white">
-                    {formatMoney(effectivePrice(sub), sub.currency)}
-                  </div>
-                  <div class="text-[10px] {dueDays <= 3 ? 'text-amber-600 dark:text-amber-400 font-bold' : 'text-slate-400'}">
-                    {dueLabel(sub.nextDate)}
-                  </div>
-                </div>
-
-                <button
-                  type="button"
-                  onclick={(e) => { e.stopPropagation(); advanceSubscriptionDate(sub.id); }}
-                  class="p-2 text-slate-400 hover:text-emerald-500 rounded-xl hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors"
-                  title="Mark as paid (advance cycle)"
-                >
-                  <Check class="w-4 h-4" />
-                </button>
-              </div>
-            </div>
+  <div class="register-body">
+    <div class="card register-list">
+      <div class="register-filters">
+        <label class="register-search">
+          <Search size={15} aria-hidden="true" />
+          <span class="sr-only">Search the register</span>
+          <input class="input" type="search" placeholder="Find a plan" bind:value={searchQuery} />
+        </label>
+        <select class="select" bind:value={selectedCategory} aria-label="Category">
+          <option value="">All categories</option>
+          {#each CATEGORIES as category (category)}
+            <option value={category}>{category}</option>
           {/each}
-        {/if}
+        </select>
       </div>
-    </div>
 
-    <!-- Right: SWISS-STYLE INDIVIDUAL SUBSCRIPTION INSPECTOR DOCK (5 Cols) -->
-    <div class="lg:col-span-5 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl p-6 shadow-subtle space-y-5 sticky top-20 self-start">
-      {#if selectedSub}
-        <div>
-          <!-- Inspector Header -->
-          <div class="flex items-center justify-between pb-4 border-b border-slate-100 dark:border-slate-800">
-            <div class="flex items-center gap-3">
-              <div
-                class="w-12 h-12 rounded-2xl flex items-center justify-center font-bold text-base text-white shadow-sm"
-                style="background-color: {selectedSub.color || '#6366f1'}"
-              >
-                {selectedSub.initials || selectedSub.name.slice(0, 2).toUpperCase()}
-              </div>
-              <div>
-                <span class="text-[10px] font-mono font-bold uppercase tracking-widest text-indigo-600 dark:text-indigo-400">
-                  SUBSCRIPTION_INSPECTOR
-                </span>
-                <h3 class="text-lg font-black text-slate-900 dark:text-white">{selectedSub.name}</h3>
-              </div>
-            </div>
-
-            <span class="px-2.5 py-1 text-[10px] font-bold rounded-full uppercase tracking-wider {selectedSub.status === 'active' ? 'bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300' : selectedSub.status === 'trial' ? 'bg-amber-100 dark:bg-amber-950 text-amber-700 dark:text-amber-300' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'}">
-              {selectedSub.status}
-            </span>
-          </div>
-
-          <!-- Price Matrix -->
-          <div class="grid grid-cols-2 gap-3 mt-4">
-            <div class="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/60 dark:border-slate-700">
-              <span class="text-[10px] font-mono text-slate-400 uppercase">Effective Price</span>
-              <div class="text-xl font-mono font-black text-slate-900 dark:text-white mt-1">
-                {formatMoney(effectivePrice(selectedSub), selectedSub.currency)}
-              </div>
-              <span class="text-[10px] text-slate-400">per {CADENCE_LABELS[selectedSub.cadence].toLowerCase()}</span>
-            </div>
-
-            <div class="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/60 dark:border-slate-700">
-              <span class="text-[10px] font-mono text-slate-400 uppercase">Normalized 30-Day</span>
-              <div class="text-xl font-mono font-black text-slate-900 dark:text-white mt-1">
-                {formatMoney(effectiveMonthlyPrice(selectedSub), selectedSub.currency)}
-              </div>
-              <span class="text-[10px] text-slate-400">monthly burn rate</span>
-            </div>
-          </div>
-
-          <!-- Free Trial / Deal Watch -->
-          {#if selectedSub.offerType !== 'none'}
-            <div class="p-4 rounded-2xl bg-amber-50/70 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900/60 mt-4 space-y-2">
-              <div class="flex items-center justify-between text-xs font-bold text-amber-900 dark:text-amber-200">
-                <span class="flex items-center gap-1.5">
-                  <Sparkles class="w-3.5 h-3.5 text-amber-600" />
-                  <span>DEAL: {selectedSub.offerType.toUpperCase()}</span>
-                </span>
-                {#if selectedSub.offerEnd}
-                  <span>{dueLabel(selectedSub.offerEnd)}</span>
-                {/if}
-              </div>
-
-              {#if selectedSub.offerEnd}
-                <div class="text-xs text-amber-800 dark:text-amber-300">
-                  Expires on <b>{formatDate(selectedSub.offerEnd)}</b>. Converts to regular rate: {formatMoney(selectedSub.regularPrice, selectedSub.currency)}.
-                </div>
-              {/if}
-
-              {#if selectedSub.couponCode}
-                <div class="pt-2 border-t border-amber-200/60 dark:border-amber-900/60 flex items-center justify-between">
-                  <span class="text-[11px] text-amber-800 dark:text-amber-300">Coupon Code:</span>
-                  <button
-                    type="button"
-                    onclick={() => copyCoupon(selectedSub.couponCode!, selectedSub.id)}
-                    class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-white dark:bg-slate-900 text-xs font-mono font-bold border border-amber-300 dark:border-amber-800"
-                  >
-                    <span>{selectedSub.couponCode}</span>
-                    {#if copiedCodeId === selectedSub.id}
-                      <Check class="w-3 h-3 text-emerald-500" />
-                    {:else}
-                      <Copy class="w-3 h-3 text-slate-400" />
-                    {/if}
-                  </button>
-                </div>
-              {/if}
-            </div>
-          {/if}
-
-          <!-- Next Renewal & Payment Card Specs -->
-          <div class="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200/60 dark:border-slate-800 mt-4 space-y-2.5 text-xs">
-            <div class="flex items-center justify-between">
-              <span class="text-slate-400">Next Renewal:</span>
-              <span class="font-bold text-slate-900 dark:text-white">
-                {formatDate(selectedSub.nextDate)} ({dueLabel(selectedSub.nextDate)})
-              </span>
-            </div>
-
-            <div class="flex items-center justify-between">
-              <span class="text-slate-400">Billed To Card:</span>
-              <span class="font-bold text-indigo-600 dark:text-indigo-400 flex items-center gap-1">
-                <CreditCard class="w-3.5 h-3.5" />
-                {pmMap.get(selectedSub.paymentId)?.nickname || 'Unassigned'}
-              </span>
-            </div>
-
-            {#if selectedSub.notes}
-              <div class="pt-2 border-t border-slate-200/60 dark:border-slate-700 text-slate-600 dark:text-slate-300 text-[11px]">
-                <b>Notes:</b> {selectedSub.notes}
-              </div>
-            {/if}
-          </div>
-
-          <!-- Actions -->
-          <div class="pt-4 border-t border-slate-100 dark:border-slate-800 flex items-center gap-2">
-            <button
-              type="button"
-              onclick={() => advanceSubscriptionDate(selectedSub.id)}
-              class="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white py-2.5 px-4 text-xs font-bold rounded-xl flex items-center justify-center gap-1.5 shadow-sm transition-colors"
-            >
-              <Check class="w-4 h-4" />
-              <span>Mark Paid</span>
-            </button>
-
-            <button
-              type="button"
-              onclick={() => toggleSubscriptionPause(selectedSub.id)}
-              class="p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-              title={selectedSub.status === 'paused' ? 'Resume Subscription' : 'Pause Subscription'}
-            >
-              {#if selectedSub.status === 'paused'}
-                <Play class="w-4 h-4" />
-              {:else}
-                <Pause class="w-4 h-4" />
-              {/if}
-            </button>
-
-            <button
-              type="button"
-              onclick={() => onEditSub(selectedSub)}
-              class="p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-              title="Edit Subscription"
-            >
-              <Edit3 class="w-4 h-4" />
-            </button>
-
-            <button
-              type="button"
-              onclick={() => onRequestDeleteSub(selectedSub)}
-              class="p-2.5 rounded-xl border border-rose-200 dark:border-rose-900/60 text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors"
-              title="Delete Subscription"
-            >
-              <Trash2 class="w-4 h-4" />
-            </button>
-          </div>
-        </div>
+      {#if filteredSubs.length === 0}
+        <p class="register-empty muted">No subscriptions match these filters.</p>
       {:else}
-        <div class="py-16 text-center text-xs text-slate-400">
-          No subscription selected. Click any plan on the left.
-        </div>
+        <ul aria-label="Matching subscriptions">
+          {#each filteredSubs as sub (sub.id)}
+            <li class="register-row" class:current={selectedSub?.id === sub.id}>
+              <button type="button" class="entry-select" aria-pressed={selectedSub?.id === sub.id} onclick={() => selectedSubId = sub.id}>
+                <span class="entry-mark" aria-hidden="true">{sub.initials || sub.name.slice(0, 2).toUpperCase()}</span>
+                <span class="entry-identity">
+                  <span class="entry-name">{sub.name}</span>
+                  <span class="entry-meta">{sub.category} · {paymentsById.get(sub.paymentId)?.nickname || 'Unassigned'}</span>
+                </span>
+                <span class="entry-amount">
+                  <span class="font-mono text-sm">{formatMoney(effectivePrice(sub), sub.currency)}</span>
+                  <span class="entry-meta" class:accent={sub.nextDate && daysUntil(sub.nextDate) <= 3}>
+                    {sub.nextDate ? dueLabel(sub.nextDate) : 'No renewal date'}
+                  </span>
+                </span>
+              </button>
+              <button
+                type="button"
+                class="icon-button paid-action"
+                onclick={() => advanceSubscriptionDate(sub.id)}
+                aria-label={`Mark ${sub.name} as paid`}
+                title="Mark as paid"
+              >
+                <Check size={16} aria-hidden="true" />
+              </button>
+            </li>
+          {/each}
+        </ul>
       {/if}
     </div>
+
+    <aside class="card entry-details" aria-label="Selected subscription">
+      {#if selectedSub}
+        {@const sub = selectedSub}
+        <div class="details-heading">
+          <h3 class="section-heading">{sub.name}</h3>
+          <span class="eyebrow entry-status">{sub.status}</span>
+        </div>
+
+        <dl class="detail-list">
+          <div>
+            <dt>Current price</dt>
+            <dd><span class="font-mono">{formatMoney(effectivePrice(sub), sub.currency)}</span> <small>{CADENCE_LABELS[sub.cadence]}</small></dd>
+          </div>
+          <div><dt>Monthly equivalent</dt><dd class="font-mono">{formatMoney(effectiveMonthlyPrice(sub), sub.currency)}</dd></div>
+          <div><dt>Next renewal</dt><dd>{formatDate(sub.nextDate)}</dd></div>
+          <div><dt>Payment method</dt><dd>{paymentsById.get(sub.paymentId)?.nickname || 'Unassigned'}</dd></div>
+        </dl>
+
+        {#if sub.offerType !== 'none'}
+          <div class="offer-note">
+            <p class="eyebrow accent">{sub.offerType === 'free' ? 'Free trial' : 'Offer'}{#if sub.offerEnd} · {dueLabel(sub.offerEnd)}{/if}</p>
+            {#if sub.offerEnd}
+              <p class="mt-1 text-sm">Ends {formatDate(sub.offerEnd)}. Regular price <span class="font-mono">{formatMoney(sub.regularPrice, sub.currency)}</span>.</p>
+            {/if}
+            {#if sub.couponCode}
+              {@const code = sub.couponCode}
+              <button class="btn btn-secondary mt-2 font-mono" type="button" onclick={() => copyCoupon(code, sub.id)} aria-label={`Copy coupon ${code}`}>
+                {code}
+                {#if copiedCodeId === sub.id}<Check size={14} />{:else}<Copy size={14} />{/if}
+              </button>
+            {/if}
+          </div>
+        {/if}
+
+        {#if sub.notes}<p class="entry-notes text-sm"><strong>Notes</strong> {sub.notes}</p>{/if}
+
+        <div class="detail-actions">
+          <button type="button" class="btn btn-secondary" onclick={() => advanceSubscriptionDate(sub.id)}>
+            <Check size={15} aria-hidden="true" /> Mark paid
+          </button>
+          <button
+            type="button"
+            class="icon-button"
+            onclick={() => toggleSubscriptionPause(sub.id)}
+            aria-label={sub.status === 'paused' ? 'Resume subscription' : 'Pause subscription'}
+            title={sub.status === 'paused' ? 'Resume subscription' : 'Pause subscription'}
+          >
+            {#if sub.status === 'paused'}<Play size={16} />{:else}<Pause size={16} />{/if}
+          </button>
+          <button type="button" class="icon-button" onclick={() => onEditSub(sub)} aria-label="Edit selected subscription" title="Edit subscription">
+            <Edit3 size={16} />
+          </button>
+          <button type="button" class="icon-button remove-action" onclick={() => onRequestDeleteSub(sub)} aria-label="Remove selected subscription" title="Remove subscription">
+            <Trash2 size={16} />
+          </button>
+        </div>
+      {:else}
+        <p class="register-empty muted">Select a subscription to see its billing details.</p>
+      {/if}
+    </aside>
   </div>
-</div>
+</section>
+
+<style>
+  .ledger-hero {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: clamp(1rem, 4vw, 4rem);
+    padding: clamp(0.6rem, 2.2vw, 1.8rem) 0 clamp(1.75rem, 4.5vw, 3.5rem);
+  }
+
+  .ledger-title {
+    font-family: var(--font-display);
+    font-size: clamp(3.9rem, 10.5vw, 9rem);
+    font-variation-settings: 'SOFT' 35, 'WONK' 0, 'opsz' 144;
+    font-weight: 350;
+    letter-spacing: -0.055em;
+    line-height: 0.96;
+  }
+
+  .ledger-title em {
+    padding-inline-end: 0.08em;
+    margin-inline-end: -0.025em;
+    color: var(--accent);
+    font-weight: 480;
+    font-variation-settings: 'SOFT' 75, 'WONK' 1, 'opsz' 144;
+  }
+
+  @media (forced-colors: none) {
+    .ledger-title em {
+      background: linear-gradient(115deg, var(--sunset-warm), var(--sunset-rose));
+      background-clip: text;
+      color: transparent;
+    }
+  }
+
+  .ledger-lede {
+    max-width: 37ch;
+    margin: clamp(1rem, 2.2vw, 1.6rem) 0 1.4rem;
+    color: var(--muted);
+    font-family: var(--font-display);
+    font-size: clamp(1.1rem, 2vw, 1.5rem);
+    font-weight: 400;
+    line-height: 1.43;
+  }
+
+  .ledger-seal {
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    width: clamp(7.5rem, 15vw, 11.5rem);
+    aspect-ratio: 1;
+    border: 3px double var(--accent);
+    border-radius: 50%;
+    color: var(--accent);
+    background: repeating-radial-gradient(circle, transparent 0 5px, color-mix(in srgb, var(--accent) 11%, transparent) 5px 6px);
+    transform: rotate(-11deg);
+    margin-inline-end: clamp(0rem, 3vw, 2.5rem);
+  }
+
+  .ledger-seal .eyebrow {
+    padding-inline: 0.25rem;
+    background: var(--paper);
+    text-align: center;
+    font-size: 0.625rem;
+  }
+
+  .seal-count {
+    font: 450 clamp(1.8rem, 5vw, 3.7rem) / 1 var(--font-display);
+    padding: 0.17em 0.2em;
+    border-radius: 50%;
+    background: var(--paper);
+  }
+
+  .ledger-summary {
+    display: grid;
+    grid-template-columns: 1.25fr 0.85fr 1fr;
+    border-block: 1px solid var(--line);
+    background: color-mix(in srgb, var(--sheet) 62%, transparent);
+  }
+
+  .ledger-summary > div {
+    min-width: 0;
+    padding: clamp(0.9rem, 2.5vw, 1.5rem);
+  }
+
+  .ledger-summary > div + div {
+    border-inline-start: 1px dashed var(--line);
+  }
+
+  .spend-amount {
+    font-family: var(--font-display);
+    font-size: clamp(2.25rem, 4.9vw, 4.5rem);
+    font-weight: 450;
+    letter-spacing: -0.045em;
+    line-height: 1.1;
+    margin-block: 0.2rem 0.25rem;
+    overflow-wrap: anywhere;
+  }
+
+  .spend-filter { overflow-wrap: anywhere; }
+
+  .summary-amount {
+    margin-block: 0.27rem;
+    font: 450 2.4rem / 1.1 var(--font-display);
+  }
+
+  .savings-line {
+    margin-top: 0.25rem;
+    color: var(--moss);
+  }
+
+  .category-list {
+    display: grid;
+    gap: 0.6rem;
+    margin-top: 0.75rem;
+  }
+
+  .category-track {
+    height: 3px;
+    margin-top: 0.2rem;
+    background: var(--wash);
+  }
+
+  .category-track > div {
+    height: 100%;
+    background: var(--accent);
+  }
+
+  .register {
+    margin-top: clamp(1.9rem, 4vw, 3rem);
+  }
+
+  .register-heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.25rem 1rem;
+    margin-bottom: 1rem;
+  }
+
+  .payment-index {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(10rem, 100%), 1fr));
+    gap: 0.45rem;
+    margin-bottom: 1rem;
+  }
+
+  .payment-slip {
+    min-width: 0;
+    padding: 0.7rem 0.8rem;
+    border: 1px solid var(--line);
+    border-radius: 3px;
+    text-align: start;
+    background-color: var(--sheet);
+    font-weight: 600;
+    font-size: 0.875rem;
+    overflow-wrap: anywhere;
+  }
+
+  .payment-slip:hover, .payment-slip[aria-pressed='true'] {
+    border-color: var(--accent);
+    background-color: var(--accent-wash);
+  }
+
+  .slip-detail {
+    display: block;
+    margin-top: 0.15rem;
+    color: var(--muted);
+    font: 400 0.67rem / 1.45 var(--font-mono);
+  }
+
+  .register-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
+    align-items: start;
+    gap: 1rem;
+  }
+
+  .register-filters {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0.6rem;
+    padding: 0.8rem;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .register-search {
+    position: relative;
+    display: block;
+    min-width: 0;
+    color: var(--muted);
+  }
+
+  .register-search :global(svg) {
+    position: absolute;
+    z-index: 1;
+    inset: 50% auto auto 0.65rem;
+    pointer-events: none;
+    transform: translateY(-50%);
+  }
+
+  .register-search input {
+    width: 100%;
+    padding-inline-start: 1.95rem;
+  }
+
+  .register-empty { padding: 1rem; }
+
+  .register-row {
+    display: flex;
+    gap: 0.125rem;
+    align-items: center;
+    padding-inline-end: 0.45rem;
+  }
+
+  .register-row + .register-row {
+    border-top: 1px dashed var(--line);
+  }
+
+  .register-row:hover { background: var(--sheet); }
+  .register-row.current { background: var(--accent-wash); }
+
+  .entry-select {
+    min-width: 0;
+    flex: 1;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    text-align: start;
+    gap: 0.65rem;
+    padding: 0.7rem 0.75rem;
+  }
+
+  .entry-select:focus-visible { outline-offset: -2px; }
+
+  .entry-mark {
+    display: grid;
+    place-items: center;
+    width: 2rem;
+    aspect-ratio: 1;
+    border: 1px solid var(--line);
+    border-radius: 3px;
+    color: var(--accent);
+    font: 500 0.75rem var(--font-mono);
+  }
+
+  .entry-identity, .entry-amount {
+    display: grid;
+    gap: 0.15rem;
+    min-width: 0;
+  }
+
+  .entry-name { font-weight: 650; }
+  .entry-amount { text-align: end; }
+
+  .entry-meta {
+    color: var(--muted);
+    font-size: 0.72rem;
+  }
+
+  .entry-meta.accent { color: var(--accent); }
+  .entry-meta, .entry-name, .entry-amount { overflow-wrap: anywhere; }
+
+  .paid-action:hover { color: var(--moss); }
+
+  .entry-details {
+    padding: clamp(0.9rem, 2vw, 1.3rem);
+  }
+
+  .details-heading {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0.4rem;
+    padding-bottom: 0.75rem;
+    overflow-wrap: anywhere;
+  }
+
+  .entry-status { color: var(--accent); }
+
+  .detail-list > div {
+    display: grid;
+    grid-template-columns: minmax(6rem, 1fr) minmax(0, 1.25fr);
+    gap: 0.6rem;
+    align-items: baseline;
+    border-top: 1px dashed var(--line);
+    padding-block: 0.6rem;
+    font-size: 0.875rem;
+  }
+
+  .detail-list dt, .detail-list small { color: var(--muted); }
+
+  .detail-list dd {
+    text-align: end;
+    overflow-wrap: anywhere;
+  }
+
+  .offer-note {
+    border-inline-start: 2px solid var(--accent);
+    background: var(--accent-wash);
+    padding: 0.65rem 0.75rem;
+    margin-top: 0.45rem;
+    overflow-wrap: anywhere;
+  }
+
+  .offer-note .btn {
+    max-width: 100%;
+    display: inline-block;
+  }
+
+  .offer-note .btn :global(svg) { display: inline; }
+
+  .entry-notes {
+    margin-top: 0.65rem;
+    color: var(--muted);
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+  }
+
+  .detail-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem;
+    border-top: 1px solid var(--line);
+    padding-top: 0.7rem;
+    margin-top: 0.7rem;
+  }
+
+  .remove-action:hover { color: var(--accent); }
+
+  @media (max-width: 760px) {
+    .register-body { grid-template-columns: minmax(0, 1fr); }
+    .ledger-summary { grid-template-columns: 1fr 1fr; }
+    .ledger-summary > .summary-categories {
+      grid-column: 1 / -1;
+      border-inline-start: 0;
+      border-top: 1px dashed var(--line);
+    }
+  }
+
+  @media (max-width: 540px) {
+    .ledger-hero { grid-template-columns: minmax(0, 1fr); }
+    .ledger-title { font-size: clamp(3rem, 17vw, 4rem); }
+    .hero-actions .btn { padding-inline: 0.75rem; }
+    .ledger-seal {
+      width: max-content;
+      aspect-ratio: auto;
+      display: flex;
+      align-items: baseline;
+      border: 0;
+      border-block-end: 1px dashed var(--rule);
+      border-radius: 0;
+      background: none;
+      transform: none;
+      margin: 0;
+      padding-block-end: 0.2rem;
+    }
+    .ledger-seal .eyebrow, .seal-count { background: none; }
+    .ledger-seal .eyebrow:first-child { display: none; }
+    .seal-count { font-size: 1rem; padding: 0; }
+  }
+
+  @media (max-width: 360px) {
+    .register-filters { grid-template-columns: minmax(0, 1fr); }
+    .entry-select { gap: 0.45rem; padding-inline: 0.5rem; }
+    .entry-mark { width: 1.65rem; }
+  }
+</style>

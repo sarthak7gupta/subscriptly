@@ -3,26 +3,49 @@
   import { CheckCircle2, AlertCircle, Info, X } from 'lucide-svelte';
 </script>
 
-{#if $toast.show}
-  <aside
-    aria-label="Notification"
-    class="fixed bottom-6 right-6 z-50 flex items-center gap-3 px-4 py-3 rounded-xl shadow-float border transition-all duration-200 animate-in fade-in slide-in-from-bottom-2 bg-slate-900 text-white border-slate-700/80"
-  >
+<div class="notification" class:shown={$toast.show}>
+  {#if $toast.show}
     {#if $toast.type === 'success'}
-      <CheckCircle2 class="w-5 h-5 text-emerald-400 shrink-0" />
+      <CheckCircle2 class="size-5 shrink-0 text-green-800 dark:text-green-300" aria-hidden="true" />
     {:else if $toast.type === 'error'}
-      <AlertCircle class="w-5 h-5 text-rose-400 shrink-0" />
+      <AlertCircle class="size-5 shrink-0 accent" aria-hidden="true" />
     {:else}
-      <Info class="w-5 h-5 text-indigo-400 shrink-0" />
+      <Info class="size-5 shrink-0 accent" aria-hidden="true" />
     {/if}
-    <p class="text-sm font-medium pr-2">{$toast.message}</p>
+  {/if}
+  <p role="status" class="text-sm font-medium">
+    {$toast.show ? $toast.message : ''}
+  </p>
+  {#if $toast.show}
     <button
       type="button"
       aria-label="Close notification"
-      class="text-slate-400 hover:text-white p-1 rounded-md transition-colors"
+      class="icon-button shrink-0"
       onclick={() => toast.update(t => ({ ...t, show: false }))}
     >
-      <X class="w-4 h-4" />
+      <X class="size-4" />
     </button>
-  </aside>
-{/if}
+  {/if}
+</div>
+
+<style>
+  .notification {
+    position: fixed;
+    z-index: 50;
+    inset-inline-end: 1rem;
+    inset-block-end: max(1rem, env(safe-area-inset-bottom));
+    max-width: min(26rem, calc(100% - 2rem));
+  }
+
+  .shown {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.5rem 0.75rem 0.5rem 1rem;
+    color: var(--ink);
+    background: var(--sheet);
+    border: 1px solid var(--line);
+    border-inline-start: 3px solid var(--accent);
+    box-shadow: 3px 3px 0 var(--wash);
+  }
+</style>

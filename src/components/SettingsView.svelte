@@ -14,23 +14,29 @@
   import { CURRENCY_SYMBOLS } from '../lib/calculations';
   import type { Currency } from '../lib/types';
   import {
-    Settings,
     Download,
     Upload,
     RotateCcw,
     Trash2,
-    Shield,
     CheckCircle2,
     Moon,
     Sun,
-    Laptop,
-    Globe,
-    CreditCard
+    Laptop
   } from 'lucide-svelte';
 
   export let onRequestClearData: () => void;
+  export let agentAccessAvailable: boolean;
+  export let agentAccessEnabled: boolean;
+  export let agentAccessPending: boolean;
+  export let agentAccessError: string;
+  export let onToggleAgentAccess: () => void;
 
   const currencies: Currency[] = ['INR', 'USD', 'EUR', 'GBP', 'AUD', 'CAD', 'JPY', 'SGD'];
+  const themes = [
+    { id: 'light', label: 'Light', icon: Sun },
+    { id: 'dark', label: 'Dark', icon: Moon },
+    { id: 'system', label: 'System', icon: Laptop }
+  ] as const;
 
   let fileInputRef: HTMLInputElement | null = null;
   let restoreFileError: string | null = null;
@@ -83,194 +89,157 @@
   }
 </script>
 
-<div class="space-y-6 max-w-4xl">
-  <!-- Header -->
-  <div>
-    <h1 class="text-2xl font-extrabold text-slate-900 dark:text-white tracking-tight">
-      Settings & Workspace Data
-    </h1>
-    <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">
-      Manage preferences, backup your offline records, and control data storage.
-    </p>
-  </div>
+<div class="space-y-9">
+  <header class="page-heading">
+    <h1 class="page-title">Settings & data</h1>
+    <p class="muted mt-3 max-w-prose">Set your workspace preferences and manage the records stored in this browser.</p>
+  </header>
 
-  <!-- Preferences Section -->
-  <div class="p-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-subtle space-y-6">
-    <h2 class="text-base font-bold text-slate-900 dark:text-white pb-3 border-b border-slate-100 dark:border-slate-800">
-      Preferences
-    </h2>
+  <section aria-labelledby="preferences-heading">
+    <h2 id="preferences-heading" class="section-heading pb-3 border-b border-[var(--rule)]">Preferences</h2>
 
-    <div class="grid grid-cols-1 sm:grid-cols-2 gap-6">
-      <!-- Currency Preference -->
+    <div class="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(15rem,1fr)] sm:gap-6 sm:items-center py-5 border-b border-[var(--line)]">
       <div>
-        <label for="currency-select" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-2">
-          Workspace Currency
-        </label>
-        <div class="flex items-center gap-2">
-          <Globe class="w-4 h-4 text-slate-400 shrink-0" />
-          <select
-            id="currency-select"
-            bind:value={$currency}
-            class="w-full bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white text-xs font-medium px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 focus:outline-none focus:border-indigo-500"
-          >
-            {#each currencies as c}
-              <option value={c}>{c} ({CURRENCY_SYMBOLS[c]})</option>
-            {/each}
-          </select>
-        </div>
-        <p class="text-[11px] text-slate-400 mt-1.5">
-          Applies to all spending calculations and overview analytics.
-        </p>
+        <label for="currency-select" class="font-semibold">Workspace currency</label>
+        <p id="currency-description" class="muted mt-1 text-sm">Used for spending totals and reports.</p>
       </div>
+      <select id="currency-select" bind:value={$currency} class="select" aria-describedby="currency-description">
+        {#each currencies as c}
+          <option value={c}>{c} ({CURRENCY_SYMBOLS[c]})</option>
+        {/each}
+      </select>
+    </div>
 
-      <!-- Default Payment Method -->
+    <div class="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(15rem,1fr)] sm:gap-6 sm:items-center py-5 border-b border-[var(--line)]">
       <div>
-        <label for="default-payment-select" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-2">
-          Default Payment Method
-        </label>
-        <div class="flex items-center gap-2">
-          <CreditCard class="w-4 h-4 text-slate-400 shrink-0" />
-          <select
-            id="default-payment-select"
-            bind:value={$defaultPayment}
-            class="w-full bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white text-xs font-medium px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 focus:outline-none focus:border-indigo-500"
-          >
-            <option value="">None selected</option>
-            {#each $paymentMethods as pm}
-              <option value={pm.id}>{pm.nickname} ({pm.brand})</option>
-            {/each}
-          </select>
-        </div>
-        <p class="text-[11px] text-slate-400 mt-1.5">
-          Pre-selected when creating new subscriptions.
-        </p>
+        <label for="default-payment-select" class="font-semibold">Default payment method</label>
+        <p id="default-payment-description" class="muted mt-1 text-sm">Preselected when you add a subscription.</p>
       </div>
+      <select id="default-payment-select" bind:value={$defaultPayment} class="select" aria-describedby="default-payment-description">
+        <option value="">None selected</option>
+        {#each $paymentMethods as pm (pm.id)}
+          <option value={pm.id}>{pm.nickname} ({pm.brand})</option>
+        {/each}
+      </select>
+    </div>
 
-      <!-- Theme Switcher -->
-      <div class="sm:col-span-2">
-        <span class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-2">
-          Appearance Theme
-        </span>
-        <div class="flex items-center gap-3">
+    <div class="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(15rem,1fr)] sm:gap-6 sm:items-center py-5 border-b border-[var(--line)]">
+      <div>
+        <p id="appearance-label" class="font-semibold">Appearance</p>
+        <p class="muted mt-1 text-sm">Follow your device or choose a theme.</p>
+      </div>
+      <div class="flex flex-wrap gap-1.5" role="group" aria-labelledby="appearance-label">
+        {#each themes as option (option.id)}
           <button
             type="button"
-            onclick={() => handleThemeChange('light')}
-            class="flex items-center gap-2 px-4 py-2.5 rounded-xl border text-xs font-semibold transition-colors {$theme === 'light' ? 'bg-indigo-50 dark:bg-indigo-950/60 border-indigo-500 text-indigo-700 dark:text-indigo-300' : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'}"
+            onclick={() => handleThemeChange(option.id)}
+            aria-pressed={$theme === option.id}
+            class="btn {$theme === option.id ? 'btn-primary' : 'btn-secondary'}"
           >
-            <Sun class="w-4 h-4 text-amber-500" />
-            <span>Light</span>
+            <option.icon class="w-4 h-4" aria-hidden="true" />
+            {option.label}
           </button>
-          <button
-            type="button"
-            onclick={() => handleThemeChange('dark')}
-            class="flex items-center gap-2 px-4 py-2.5 rounded-xl border text-xs font-semibold transition-colors {$theme === 'dark' ? 'bg-indigo-50 dark:bg-indigo-950/60 border-indigo-500 text-indigo-700 dark:text-indigo-300' : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'}"
-          >
-            <Moon class="w-4 h-4 text-indigo-500" />
-            <span>Dark</span>
-          </button>
-          <button
-            type="button"
-            onclick={() => handleThemeChange('system')}
-            class="flex items-center gap-2 px-4 py-2.5 rounded-xl border text-xs font-semibold transition-colors {$theme === 'system' ? 'bg-indigo-50 dark:bg-indigo-950/60 border-indigo-500 text-indigo-700 dark:text-indigo-300' : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'}"
-          >
-            <Laptop class="w-4 h-4 text-slate-500" />
-            <span>System Default</span>
-          </button>
-        </div>
+        {/each}
       </div>
     </div>
-  </div>
+  </section>
 
-  <!-- Backup & Export Section -->
-  <div class="p-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-subtle space-y-4">
-    <h2 class="text-base font-bold text-slate-900 dark:text-white pb-3 border-b border-slate-100 dark:border-slate-800">
-      Backup & Data Portability
-    </h2>
+  <section aria-labelledby="agent-access-heading">
+    <h2 id="agent-access-heading" class="section-heading pb-3 border-b border-[var(--rule)]">Agent access</h2>
+    <div class="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 py-5 border-b border-[var(--line)]">
+      <div class="max-w-prose">
+        {#if agentAccessAvailable}
+          <p class="muted text-sm">Let a compatible browser agent read subscriptions in this tab and request changes for your review. Access turns off when you reload or close the tab.</p>
+        {:else}
+          <p class="muted text-sm">This tab does not support WebMCP. A browser-enabled agent can still use the regular Subscriptly interface.</p>
+        {/if}
+        {#if agentAccessError}
+          <p role="alert" class="accent mt-2 text-sm">{agentAccessError}</p>
+        {/if}
+      </div>
+      {#if agentAccessAvailable}
+        <button type="button" class="btn {agentAccessEnabled ? 'btn-secondary' : 'btn-primary'}"
+          onclick={onToggleAgentAccess} disabled={agentAccessPending}>
+          {agentAccessPending ? 'Enabling access…' : agentAccessEnabled ? 'Disable agent access' : 'Enable agent access'}
+        </button>
+      {/if}
+    </div>
+  </section>
 
-    <p class="text-xs text-slate-500 dark:text-slate-400">
-      Export your full workspace to JSON or CSV anytime. Your data belongs exclusively to you.
-    </p>
+  <section aria-labelledby="backup-heading">
+    <h2 id="backup-heading" class="section-heading pb-3 border-b border-[var(--rule)]">Backup & export</h2>
 
-    <div class="flex flex-wrap items-center gap-3 pt-2">
-      <button
-        type="button"
-        onclick={triggerJSONBackup}
-        class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold shadow-sm transition-colors"
-      >
-        <Download class="w-4 h-4" />
-        <span>Download JSON Backup</span>
+    <div class="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 py-5 border-b border-[var(--line)]">
+      <div>
+        <p class="font-semibold">Back up your workspace</p>
+        <p class="muted mt-1 text-sm">Save subscriptions and payment methods to a JSON file.</p>
+      </div>
+      <button type="button" onclick={triggerJSONBackup} class="btn btn-primary">
+        <Download class="w-4 h-4" aria-hidden="true" />
+        Download JSON backup
       </button>
+    </div>
 
-      <button
-        type="button"
-        onclick={triggerCSVExport}
-        class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-200 text-xs font-semibold transition-colors"
-      >
-        <Download class="w-4 h-4" />
-        <span>Export Subscriptions (CSV)</span>
+    <div class="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 py-5 border-b border-[var(--line)]">
+      <div>
+        <p class="font-semibold">Export subscriptions</p>
+        <p class="muted mt-1 text-sm">Save your subscription list as a spreadsheet-friendly CSV.</p>
+      </div>
+      <button type="button" onclick={triggerCSVExport} class="btn btn-secondary">
+        <Download class="w-4 h-4" aria-hidden="true" />
+        Export CSV
       </button>
+    </div>
 
-      <!-- Restore Trigger -->
-      <button
-        type="button"
-        onclick={() => fileInputRef?.click()}
-        class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-indigo-200 dark:border-indigo-800 bg-indigo-50/50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100/50 text-xs font-semibold transition-colors"
-      >
-        <Upload class="w-4 h-4" />
-        <span>Restore from JSON File</span>
+    <div class="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 py-5 border-b border-[var(--line)]">
+      <div>
+        <p class="font-semibold">Restore a backup</p>
+        <p class="muted mt-1 text-sm">Replace your current workspace with a Subscriptly JSON backup.</p>
+      </div>
+      <button type="button" onclick={() => fileInputRef?.click()} class="btn btn-secondary">
+        <Upload class="w-4 h-4" aria-hidden="true" />
+        Restore from JSON
       </button>
-
-      <input
-        type="file"
-        accept=".json"
-        bind:this={fileInputRef}
-        onchange={handleFileSelected}
-        class="hidden"
-      />
+      <input type="file" accept=".json" bind:this={fileInputRef} onchange={handleFileSelected} class="hidden" />
     </div>
 
     {#if restoreFileError}
-      <div class="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-xs text-rose-700 dark:text-rose-300">
-        <b>Restore failed:</b> {restoreFileError}
-      </div>
+      <p class="mt-4 px-4 py-3 bg-rose-100 dark:bg-rose-950 border-l-2 border-rose-700 dark:border-rose-300 text-sm text-rose-800 dark:text-rose-100">
+        <strong>Restore failed.</strong> {restoreFileError}
+      </p>
     {/if}
 
     {#if restoreSuccessMsg}
-      <div class="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-xs text-emerald-700 dark:text-emerald-300 flex items-center gap-2">
-        <CheckCircle2 class="w-4 h-4 text-emerald-500 shrink-0" />
-        <span>{restoreSuccessMsg}</span>
-      </div>
+      <p class="mt-4 px-4 py-3 bg-emerald-100 dark:bg-emerald-950 border-l-2 border-emerald-700 dark:border-emerald-300 text-sm text-emerald-800 dark:text-emerald-100 flex items-center gap-2">
+        <CheckCircle2 class="w-4 h-4 shrink-0" aria-hidden="true" />
+        {restoreSuccessMsg}
+      </p>
     {/if}
-  </div>
+  </section>
 
-  <!-- Danger Zone & Reset -->
-  <div class="p-6 rounded-2xl bg-white dark:bg-slate-900 border border-rose-200/80 dark:border-rose-900/60 shadow-subtle space-y-4">
-    <h2 class="text-base font-bold text-rose-600 dark:text-rose-400 pb-3 border-b border-rose-100 dark:border-rose-950">
-      Workspace Reset & Danger Zone
-    </h2>
+  <section aria-labelledby="reset-heading">
+    <h2 id="reset-heading" class="section-heading pb-3 border-b border-[var(--rule)]">Reset workspace</h2>
 
-    <p class="text-xs text-slate-500 dark:text-slate-400">
-      Reload standard demo data or purge your browser's offline storage.
-    </p>
-
-    <div class="flex flex-wrap items-center gap-3">
-      <button
-        type="button"
-        onclick={loadDemoData}
-        class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-colors"
-      >
-        <RotateCcw class="w-4 h-4" />
-        <span>Load Demo Data (8 Subscriptions)</span>
-      </button>
-
-      <button
-        type="button"
-        onclick={onRequestClearData}
-        class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold shadow-sm transition-colors"
-      >
-        <Trash2 class="w-4 h-4" />
-        <span>Purge All Workspace Data</span>
+    <div class="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 py-5 border-b border-[var(--line)]">
+      <div>
+        <p class="font-semibold">Load demo data</p>
+        <p class="muted mt-1 text-sm">Replace your current subscriptions and payment methods with sample records.</p>
+      </div>
+      <button type="button" onclick={loadDemoData} class="btn btn-secondary">
+        <RotateCcw class="w-4 h-4" aria-hidden="true" />
+        Load demo data
       </button>
     </div>
-  </div>
+
+    <div class="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 py-5 border-b border-[var(--line)]">
+      <div>
+        <p class="font-semibold">Clear workspace data</p>
+        <p class="muted mt-1 text-sm">Delete all saved subscriptions and payment methods in this browser.</p>
+      </div>
+      <button type="button" onclick={onRequestClearData} class="btn btn-danger">
+        <Trash2 class="w-4 h-4" aria-hidden="true" />
+        Clear workspace data
+      </button>
+    </div>
+  </section>
 </div>

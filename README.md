@@ -69,7 +69,7 @@ Consumers subscribe to dozens of recurring services across streaming, software, 
 - **Free Trial Liability Exposure:** Calculates total annual spend at risk if active trials convert to full price.
 
 ### 6. 🔒 100% Private & Portable
-- **Offline-First:** All records stay encrypted in your browser's `localStorage`. No server database, no cookies, no tracking.
+- **Offline-First:** Records are stored in your browser's `localStorage`. No server database, no cookies, no tracking.
 - **Full JSON Backup & Restore:** Complete schema validation and error reporting.
 - **One-Click CSV Export:** Ready for spreadsheet analysis in Excel or Google Sheets.
 
@@ -144,6 +144,16 @@ npm run preview
 ```
 
 Open [http://localhost:4321](http://localhost:4321) in your browser.
+
+---
+
+## Manage subscriptions with an AI agent
+
+1. Open the Subscriptly tab that contains your ledger in a WebMCP-compatible browser with an agent that supports WebMCP. For Chrome's early preview, enable `chrome://flags/#enable-webmcp-testing` and relaunch the browser. [Chrome WebMCP setup](https://developer.chrome.com/docs/modern-web-guidance/guides/webmcp/webmcp#implementation-status)
+2. In Subscriptly, enable **Agent access** under **Settings & data**. The agent can read subscription fields and propose additions, edits, and removals in that tab. Access turns off when the tab reloads.
+3. Review each proposed change in Subscriptly and save or confirm it there. These tools manage the records in your browser's ledger, including statuses such as paused or cancelled.
+
+Use the [Subscriptly agent skill](skills/subscriptly/SKILL.md) for instructions your agent can load. It also covers agents that can use browser controls when WebMCP is unavailable. For a client that supports portable skills, copy the `skills/subscriptly` folder into its skill directory.
 
 ---
 

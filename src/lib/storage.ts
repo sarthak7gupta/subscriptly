@@ -265,7 +265,7 @@ export function loadStoredData(): {
     let subscriptions: Subscription[] = rawSubs ? JSON.parse(rawSubs) : [];
     let paymentMethods: PaymentMethod[] = rawPayments ? JSON.parse(rawPayments) : [];
 
-    if (!subscriptions.length && !paymentMethods.length) {
+    if (rawSubs === null && rawPayments === null) {
       const demo = getInitialDemoData();
       subscriptions = demo.subscriptions;
       paymentMethods = demo.paymentMethods;

@@ -51,14 +51,11 @@ export function showToast(message: string, type: 'success' | 'error' | 'info' = 
 
 // Auto-persist whenever stores change in browser
 if (typeof window !== 'undefined') {
-  let isHydrated = false;
-  // Delay first save so we don't overwrite on initial load
-  setTimeout(() => {
-    isHydrated = true;
-  }, 100);
+  // Each subscription immediately emits its initial value.
+  let initializing = true;
 
   const persist = () => {
-    if (!isHydrated) return;
+    if (initializing) return;
     saveStoredData(
       get(subscriptions),
       get(paymentMethods),
@@ -73,6 +70,7 @@ if (typeof window !== 'undefined') {
   currency.subscribe(persist);
   defaultPayment.subscribe(persist);
   theme.subscribe(persist);
+  initializing = false;
 }
 
 // Derived Metrics

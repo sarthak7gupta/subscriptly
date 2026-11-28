@@ -12,6 +12,7 @@
     showToast
   } from '../lib/store';
   import { onMount } from 'svelte';
+  import { linkedRenewal } from '../lib/lifeos';
   import { get } from 'svelte/store';
   import { daysUntil, formatMoney, effectivePrice, dueDate } from '../lib/calculations';
   import type { Subscription, PaymentMethod } from '../lib/types';
@@ -31,13 +32,24 @@
 
   onMount(() => {
     modelContext = (document as Document & { modelContext?: ModelContext }).modelContext;
+    function openLinkedRenewal() {
+      const id = linkedRenewal(window.location.hash);
+      if (!id) return false;
+      activeTab.set('subscriptions');
+      const sub = get(subscriptions).find(entry => entry.id === id);
+      if (sub) handleEditSub(sub);
+      else showToast('This subscription is unavailable in this browser.', 'info');
+      return true;
+    }
+    window.addEventListener('hashchange', openLinkedRenewal);
+    const openedFromLifeOS = openLinkedRenewal();
     // Proactive alert on load: warn user if any trial or renewal is ending soon
     const allSubs = get(subscriptions);
     const urgentTrial = allSubs.find(
       s => s.status === 'trial' && s.offerEnd && daysUntil(s.offerEnd) >= 0 && daysUntil(s.offerEnd) <= 7
     );
 
-    if (urgentTrial && urgentTrial.offerEnd) {
+    if (!openedFromLifeOS && urgentTrial && urgentTrial.offerEnd) {
       const days = daysUntil(urgentTrial.offerEnd);
       const timeStr = days === 0 ? 'today' : `in ${days} day${days === 1 ? '' : 's'}`;
       setTimeout(() => {
@@ -46,7 +58,7 @@
           'info'
         );
       }, 800);
-    } else {
+    } else if (!openedFromLifeOS) {
       const urgentRenewal = allSubs.find(
         s => s.status === 'active' && dueDate(s) && daysUntil(dueDate(s)) >= 0 && daysUntil(dueDate(s)) <= 3
       );
@@ -61,7 +73,10 @@
         }, 800);
       }
     }
-    return () => agentRegistration?.abort();
+    return () => {
+      window.removeEventListener('hashchange', openLinkedRenewal);
+      agentRegistration?.abort();
+    };
   });
 
   let modelContext: ModelContext | undefined;

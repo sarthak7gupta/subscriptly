@@ -8,6 +8,7 @@
     filterStatus,
     advanceSubscriptionDate,
     toggleSubscriptionPause,
+    showToast,
     triggerCSVExport
   } from '../lib/store';
   import {
@@ -20,6 +21,8 @@
     daysUntil,
     dueDate
   } from '../lib/calculations';
+  import { downloadBlob } from '../lib/storage';
+  import { renewalFile } from '../lib/lifeos';
   import { CATEGORIES, type Subscription, type SubscriptionStatus } from '../lib/types';
   import { Search, Table as TableIcon, LayoutGrid, Check, Pause, Play, Edit3, Trash2, Plus, Download } from 'lucide-svelte';
 
@@ -30,6 +33,18 @@
   let viewMode: 'table' | 'cards' = 'table';
   let sortBy: 'date' | 'price' | 'regular' | 'name' = 'date';
   let selectedPaymentId = '';
+
+  let transferHint = '';
+  function trackRenewal(sub: Subscription) {
+    const renewal = renewalFile(sub, window.location.origin);
+    if (!renewal) {
+      transferHint = '';
+      showToast('This renewal needs a valid ID, name and check-back date.', 'error');
+      return;
+    }
+    downloadBlob(new Blob([JSON.stringify(renewal)], { type: 'application/json' }), 'subscriptly-renewal.json');
+    transferHint = 'In LifeOS Settings, choose this file under your Subscriptly connection and confirm the renewal.';
+  }
 
   const statusLabels: Record<SubscriptionStatus, string> = {
     active: 'Active',
@@ -96,6 +111,10 @@
       <Check size={16} />
       {#if card}Mark paid{/if}
     </button>
+    {#if sub.status === 'active' || sub.status === 'trial'}
+      <button type="button" class="text-action" onclick={() => trackRenewal(sub)}
+        aria-label={`Track ${sub.name} in LifeOS`}>Track in LifeOS</button>
+    {/if}
     {#if !card}
       {@const pauseLabel = sub.status === 'paused' ? 'Resume' : 'Pause'}
       <button
@@ -144,6 +163,7 @@
     </div>
   </header>
 
+  {#if transferHint}<p role="status" class="muted">{transferHint}</p>{/if}
   <div class="ledger-controls">
     <div class="filter-row">
       <div class="search-field">

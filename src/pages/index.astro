@@ -30,6 +30,14 @@ const steps = [
   title="Subscriptly: a private ledger for every subscription you pay for"
   description="Track subscriptions, free trials, intro offers and which card pays for what. No bank login. Everything stays in your browser."
 >
+  <script>
+    import { linkedRenewal } from '../lib/lifeos';
+    function openRenewal() {
+      if (linkedRenewal(location.hash)) location.replace('/app' + location.hash);
+    }
+    openRenewal();
+    window.addEventListener('hashchange', openRenewal);
+  </script>
   <header class="page-shell flex items-center justify-between gap-4 py-5">
     <a href="/" class="flex items-center gap-2.5 [font-family:var(--font-display)] text-xl" aria-label="Subscriptly home">
       <span class="grid size-8 place-items-center border border-[var(--ink)] text-lg leading-none" aria-hidden="true">S</span>
